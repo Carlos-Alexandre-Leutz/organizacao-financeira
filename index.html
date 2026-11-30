@@ -574,11 +574,11 @@ function linha(tipo, it, dentroDeGrupo = false) {
     r.dataset.tip = "Pago com a reserva: não conta em “Vou gastar” nem na “Sobra”";
     nome.append(r);
   }
-  if (it.fixa || it.parcelas) {
+  if (it.parcelas) {
     const t = document.createElement("span"); t.className = "tag";
-    t.textContent = it.parcelas ? `${it.parcela}/${it.parcelas}` : "fixa";
+    t.textContent = `${it.parcela}/${it.parcelas}`;
     nome.append(t);
-    if (it.parcelas && it.total != null) {
+    if (it.total != null) {
       const s = document.createElement("span"); s.className = "sub"; s.textContent = `de ${brl(it.total)}`; nome.append(s);
     }
   }
