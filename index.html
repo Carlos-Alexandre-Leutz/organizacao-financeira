@@ -84,6 +84,7 @@
       <form data-tipo="saidas">
         <input name="nome" placeholder="Nome (ex: Aluguel)" required>
         <input name="valor" type="number" step="0.01" min="0" placeholder="Valor" required>
+        <input name="parcelas" type="number" step="1" min="2" max="120" placeholder="Parcelas (opcional)" style="flex:1 1 110px">
         <label class="chk"><input type="checkbox" name="fixa"> Fixa (repete todo mês)</label>
         <button class="primary">+ Saída</button>
       </form>
@@ -96,7 +97,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { getFirestore, collection, addDoc, setDoc, updateDoc, deleteDoc, doc, getDocs, query, where, onSnapshot, serverTimestamp }
+import { getFirestore, collection, writeBatch, setDoc, updateDoc, deleteDoc, doc, getDocs, query, where, onSnapshot, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 
@@ -113,6 +114,12 @@ const itensAtuais = { entradas: [], saidas: [] };
 
 const hoje = new Date();
 $("mes").value = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}`;
+
+function somarMeses(mes, n) {
+  const [a, m] = mes.split("-").map(Number);
+  const d = new Date(a, m - 1 + n, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
 
 const col = (tipo) => collection(db, "users", user.uid, tipo);
 const ref = (tipo, id) => doc(db, "users", user.uid, tipo, id);
@@ -186,8 +193,10 @@ function btn(texto, titulo, fn) {
 function linha(tipo, it) {
   const li = document.createElement("li");
   const nome = document.createElement("span"); nome.className = "n"; nome.textContent = it.nome;
-  if (it.fixa) {
-    const t = document.createElement("span"); t.className = "tag"; t.textContent = "fixa"; nome.append(t);
+  if (it.fixa || it.parcelas) {
+    const t = document.createElement("span"); t.className = "tag";
+    t.textContent = it.parcelas ? `${it.parcela}/${it.parcelas}` : "fixa";
+    nome.append(t);
   }
   const v = document.createElement("span"); v.className = "v"; v.textContent = brl(it.valor);
   li.append(nome, v,
@@ -204,6 +213,7 @@ function linhaEdicao(tipo, it) {
   const lbl = document.createElement("label"); lbl.className = "chk";
   const fixa = document.createElement("input"); fixa.type = "checkbox"; fixa.checked = !!it.fixa;
   lbl.append(fixa, " Fixa");
+  if (it.parcelas) lbl.classList.add("hidden");
   const salvar = btn("Salvar", "Salvar", async () => {
     const n = nome.value.trim(), val = parseFloat(valor.value);
     if (!n || !(val >= 0)) return;
@@ -219,7 +229,13 @@ function linhaEdicao(tipo, it) {
 }
 
 async function remover(tipo, it) {
-  if (it.fixa) {
+  if (it.parcelas) {
+    if (!confirm(`Remover "${it.nome}" (${it.parcela}/${it.parcelas}) e as parcelas seguintes?`)) return;
+    const snap = await getDocs(query(col(tipo), where("serie", "==", it.serie)));
+    const b = writeBatch(db);
+    snap.docs.filter((d) => d.data().mes >= it.mes).forEach((d) => b.delete(d.ref));
+    await b.commit();
+  } else if (it.fixa) {
     if (!confirm(`"${it.nome}" é fixa. Remover deste mês e dos próximos?`)) return;
     await updateDoc(ref(tipo, it.id), { removida: true });
   } else {
@@ -241,10 +257,26 @@ document.querySelectorAll("form").forEach((f) => {
     const nome = f.nome.value.trim();
     const valor = parseFloat(f.valor.value);
     if (!nome || !(valor >= 0)) return;
-    const r = doc(col(f.dataset.tipo));
-    const dados = { nome, valor, mes: $("mes").value, fixa: f.fixa.checked, criadoEm: serverTimestamp() };
-    if (dados.fixa) dados.serie = r.id;
-    await setDoc(r, dados);
+    const tipo = f.dataset.tipo;
+    const mes = $("mes").value;
+    const parcelas = parseInt(f.elements.parcelas?.value) || 1;
+    if (parcelas > 1) {
+      // cria todas as parcelas já nos meses seguintes; acabam sozinhas
+      const serie = doc(col(tipo)).id;
+      const b = writeBatch(db);
+      for (let i = 0; i < parcelas; i++) {
+        const m = somarMeses(mes, i);
+        b.set(ref(tipo, `${serie}_${m}`), {
+          nome, valor, mes: m, fixa: false, serie, parcela: i + 1, parcelas, criadoEm: serverTimestamp(),
+        });
+      }
+      await b.commit();
+    } else {
+      const r = doc(col(tipo));
+      const dados = { nome, valor, mes, fixa: f.fixa.checked, criadoEm: serverTimestamp() };
+      if (dados.fixa) dados.serie = r.id;
+      await setDoc(r, dados);
+    }
     f.reset(); f.nome.focus();
   };
 });
