@@ -81,6 +81,10 @@
   [data-tip]:hover::after, [data-tip]:focus-visible::after, button[data-tip]:focus::after { opacity:1; visibility:visible; }
   li button[data-tip]:nth-last-child(-n+2)::after { left:auto; right:0; }
 
+  dialog { border:1px solid var(--line); border-radius:12px; background:var(--card); color:var(--text); max-width:360px; padding:18px; }
+  dialog p { margin:0 0 14px; }
+  #dlgBotoes { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; }
+
   /* gráfico: fica fora do <main>. Em tela larga vai para o lado direito (o main não sai do lugar); em tela estreita fica abaixo */
   .grafico { max-width:720px; margin:0 auto 16px; padding:0 16px; }
   .grafico .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; }
@@ -171,6 +175,11 @@
     <ul id="legenda"></ul>
   </div>
 </aside>
+
+<dialog id="dlg">
+  <p id="dlgTexto"></p>
+  <div id="dlgBotoes"></div>
+</dialog>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>
 <script type="module">
@@ -268,6 +277,7 @@ async function gerarFixas(mes) {
     const ultimas = {};
     for (const d of serie.docs) {
       const x = d.data();
+      if (x.removida && x.soEsteMes) continue; // removida só naquele mês: a conta continua nos seguintes
       if (x.mes < mes && (!ultimas[x.serie] || x.mes > ultimas[x.serie].mes)) ultimas[x.serie] = x;
     }
     for (const [s, x] of Object.entries(ultimas)) {
@@ -632,6 +642,37 @@ function linhaEdicao(tipo, it) {
   return li;
 }
 
+function perguntar(texto, opcoes) {
+  return new Promise((resolve) => {
+    const d = $("dlg"), area = $("dlgBotoes");
+    $("dlgTexto").textContent = texto;
+    area.innerHTML = "";
+    for (const o of opcoes) {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = o.rotulo;
+      if (o.primario) b.className = "primary";
+      b.onclick = () => d.close(o.valor);
+      area.append(b);
+    }
+    d.returnValue = "";
+    d.onclose = () => resolve(d.returnValue);
+    d.showModal();
+  });
+}
+
+// depois de tirar a conta fixa só deste mês, deixa o formulário pronto para lançar o valor que realmente gastou
+function prepararSubstituto(tipo, it) {
+  const f = document.querySelector(`form[data-tipo="${tipo}"]`);
+  f.nome.value = it.nome;
+  if (tipo === "saidas") {
+    preencherSeletor($("formSaidasCat"), it.categoria || "", true);
+    formSaidas.cor.value = it.cor || "";
+    mostrarCor();
+  }
+  f.valor.value = "";
+  f.valor.focus();
+}
+
 async function remover(tipo, it) {
   if (it.parcelas) {
     if (!confirm(`Remover "${it.nome}" (${it.parcela}/${it.parcelas}) e as parcelas seguintes?`)) return;
@@ -640,8 +681,24 @@ async function remover(tipo, it) {
     snap.docs.filter((d) => d.data().mes >= it.mes).forEach((d) => b.delete(d.ref));
     await b.commit();
   } else if (it.fixa) {
-    if (!confirm(`"${it.nome}" é fixa. Remover deste mês e dos próximos?`)) return;
-    await updateDoc(ref(tipo, it.id), { removida: true });
+    const r = await perguntar(`"${it.nome}" é fixa. O que fazer?`, [
+      { rotulo: "Só este mês", valor: "mes", primario: true },
+      { rotulo: "Este mês e os próximos", valor: "todos" },
+      { rotulo: "Cancelar", valor: "" },
+    ]);
+    if (r === "mes") {
+      // some só deste mês (fica marcada para não voltar) e a conta segue nos próximos meses
+      await updateDoc(ref(tipo, it.id), { removida: true, soEsteMes: true });
+      prepararSubstituto(tipo, it);
+    } else if (r === "todos") {
+      const b = writeBatch(db);
+      b.update(ref(tipo, it.id), { removida: true });
+      if (it.serie) {
+        const snap = await getDocs(query(col(tipo), where("serie", "==", it.serie)));
+        snap.docs.forEach((d) => { if (d.data().mes > it.mes) b.update(d.ref, { removida: true }); });
+      }
+      await b.commit();
+    }
   } else {
     await deleteDoc(ref(tipo, it.id));
   }
