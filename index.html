@@ -41,6 +41,13 @@
   li input[type=text], li input[type=number] { padding:5px 8px; }
   li input.en { flex:2 1 120px; } li input.ev { flex:1 1 80px; }
   .tag { font-size:11px; color:var(--blue); border:1px solid var(--blue); border-radius:99px; padding:1px 7px; margin-left:6px; }
+  li[data-id] { padding-left:6px; border-left:4px solid transparent; }
+  li.cor { border-left-color:var(--c); background:color-mix(in srgb, var(--c) 10%, transparent); }
+  .handle { cursor:grab; color:var(--muted); user-select:none; touch-action:none; padding:0 4px; }
+  .dot { padding:0 6px; font-size:16px; line-height:1.3; }
+  .sortable-ghost { opacity:.4; }
+  .porcor { font-size:13px; color:var(--muted); margin-bottom:8px; display:flex; gap:12px; flex-wrap:wrap; }
+  .porcor:empty { display:none; }
   .dica { flex:1 0 100%; font-size:13px; color:var(--muted); }
   .dica:empty { display:none; }
   .sub { color:var(--muted); font-size:12px; margin-left:6px; }
@@ -88,15 +95,23 @@
         <input name="nome" placeholder="Nome (ex: Aluguel)" required>
         <input name="valor" type="number" step="0.01" min="0" placeholder="Valor total" required>
         <input name="parcelas" type="number" step="1" min="2" max="120" placeholder="Parcelas (opcional)" style="flex:1 1 110px">
+        <select name="cor" title="Cor do semáforo">
+          <option value="">Sem cor</option>
+          <option value="verde">🟢 Saudável</option>
+          <option value="amarelo">🟡 Não dá pra fugir</option>
+          <option value="vermelho">🔴 Gasto à toa</option>
+        </select>
         <span id="dica" class="dica"></span>
         <label class="chk"><input type="checkbox" name="fixa"> Fixa (repete todo mês)</label>
         <button class="primary">+ Saída</button>
       </form>
+      <div id="porCor" class="porcor"></div>
       <ul id="listaSaidas"></ul>
     </section>
   </div>
 </main>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged }
@@ -125,6 +140,13 @@ function somarMeses(mes, n) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
+// itens antigos sem "ordem" caem na ordem em que foram criados
+const ordemDe = (i) => i.ordem ?? (i.criadoEm ? i.criadoEm.seconds * 1000 : 1e15);
+
+const CORES = { verde: "#16a34a", amarelo: "#eab308", vermelho: "#dc2626" };
+const PROXIMA = { "": "verde", verde: "amarelo", amarelo: "vermelho", vermelho: "" };
+const ROTULO = { verde: "🟢", amarelo: "🟡", vermelho: "🔴" };
+
 const col = (tipo) => collection(db, "users", user.uid, tipo);
 const ref = (tipo, id) => doc(db, "users", user.uid, tipo, id);
 
@@ -148,7 +170,7 @@ function escutar() {
   for (const tipo of TIPOS) {
     unsubs.push(onSnapshot(query(col(tipo), where("mes", "==", mes)), (snap) => {
       itensAtuais[tipo] = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
-        .sort((a, b) => (a.criadoEm?.seconds ?? 1e12) - (b.criadoEm?.seconds ?? 1e12));
+        .sort((a, b) => ordemDe(a) - ordemDe(b));
       render(tipo);
     }, (e) => alert("Erro ao ler dados: " + e.message)));
   }
@@ -173,6 +195,7 @@ async function gerarFixas(mes) {
       if (existentes.has(s) || !x.fixa || x.removida) continue;
       await setDoc(ref(tipo, `${s}_${mes}`), {
         nome: x.nome, valor: x.valor, mes, fixa: true, serie: s, criadoEm: serverTimestamp(),
+        ordem: x.ordem ?? Date.now(), cor: x.cor || "",
       });
     }
   }
@@ -185,7 +208,56 @@ function render(tipo) {
   if (!itens.length) ul.innerHTML = '<li class="vazio">Nada por aqui ainda.</li>';
   for (const it of itens) ul.append(it.id === editando ? linhaEdicao(tipo, it) : linha(tipo, it));
   totais[tipo] = itens.reduce((s, i) => s + i.valor, 0);
+  if (tipo === "saidas") {
+    const por = { verde: 0, amarelo: 0, vermelho: 0 };
+    itens.forEach((i) => { if (por[i.cor] !== undefined) por[i.cor] += i.valor; });
+    $("porCor").innerHTML = "";
+    for (const c of ["verde", "amarelo", "vermelho"]) {
+      if (por[c]) { const s = document.createElement("span"); s.textContent = `${ROTULO[c]} ${brl(por[c])}`; $("porCor").append(s); }
+    }
+  }
   atualizarResumo();
+}
+
+// grava a nova ordem do mês e repete nos meses seguintes que já existem (mesma conta fixa/parcelada)
+async function salvarOrdem(tipo, ids) {
+  const mapa = Object.fromEntries(itensAtuais[tipo].map((i) => [i.id, i]));
+  const b = writeBatch(db);
+  const porSerie = {};
+  ids.forEach((id, idx) => {
+    const it = mapa[id];
+    if (!it) return;
+    b.update(ref(tipo, id), { ordem: idx });
+    if (it.serie) porSerie[it.serie] = { mes: it.mes, ordem: idx };
+  });
+  if (Object.keys(porSerie).length) {
+    const snap = await getDocs(query(col(tipo), where("serie", ">", "")));
+    snap.docs.forEach((d) => {
+      const x = d.data(), p = porSerie[x.serie];
+      if (p && x.mes > p.mes) b.update(d.ref, { ordem: p.ordem });
+    });
+  }
+  await b.commit();
+}
+
+async function mudarCor(tipo, it) {
+  const cor = PROXIMA[it.cor || ""];
+  const b = writeBatch(db);
+  b.update(ref(tipo, it.id), { cor });
+  if (it.serie) {
+    const snap = await getDocs(query(col(tipo), where("serie", "==", it.serie)));
+    snap.docs.forEach((d) => { if (d.data().mes > it.mes) b.update(d.ref, { cor }); });
+  }
+  await b.commit();
+}
+
+for (const tipo of TIPOS) {
+  const ul = $(tipo === "entradas" ? "listaEntradas" : "listaSaidas");
+  Sortable.create(ul, {
+    handle: ".handle", animation: 150, filter: ".vazio",
+    onEnd: () => salvarOrdem(tipo, [...ul.querySelectorAll("li[data-id]")].map((l) => l.dataset.id))
+      .catch((e) => alert("Erro ao salvar a ordem: " + e.message)),
+  });
 }
 
 function btn(texto, titulo, fn) {
@@ -196,6 +268,9 @@ function btn(texto, titulo, fn) {
 
 function linha(tipo, it) {
   const li = document.createElement("li");
+  li.dataset.id = it.id;
+  if (tipo === "saidas" && it.cor) { li.classList.add("cor"); li.style.setProperty("--c", CORES[it.cor]); }
+  const handle = document.createElement("span"); handle.className = "handle"; handle.textContent = "⠿"; handle.title = "Arraste para reordenar";
   const nome = document.createElement("span"); nome.className = "n"; nome.textContent = it.nome;
   if (it.fixa || it.parcelas) {
     const t = document.createElement("span"); t.className = "tag";
@@ -206,7 +281,13 @@ function linha(tipo, it) {
     }
   }
   const v = document.createElement("span"); v.className = "v"; v.textContent = brl(it.valor);
-  li.append(nome, v,
+  li.append(handle, nome, v);
+  if (tipo === "saidas") {
+    const dot = btn(it.cor ? ROTULO[it.cor] : "○", "Semáforo: clique para trocar a cor", () => mudarCor(tipo, it));
+    dot.className = "dot";
+    li.append(dot);
+  }
+  li.append(
     btn("✎", "Editar", () => { editando = it.id; render(tipo); }),
     btn("✕", "Remover", () => remover(tipo, it)));
   return li;
@@ -214,6 +295,7 @@ function linha(tipo, it) {
 
 function linhaEdicao(tipo, it) {
   const li = document.createElement("li");
+  li.dataset.id = it.id;
   const nome = document.createElement("input"); nome.type = "text"; nome.className = "en"; nome.value = it.nome;
   const valor = document.createElement("input"); valor.type = "number"; valor.className = "ev";
   valor.step = "0.01"; valor.min = "0"; valor.value = it.valor;
@@ -275,6 +357,7 @@ document.querySelectorAll("form").forEach((f) => {
     const tipo = f.dataset.tipo;
     const mes = $("mes").value;
     const parcelas = parseInt(f.elements.parcelas?.value) || 1;
+    const cor = f.elements.cor?.value || "";
     if (parcelas > 1) {
       // cria todas as parcelas já nos meses seguintes; acabam sozinhas
       // o valor digitado é o total; divide em centavos e a última parcela leva a sobra
@@ -287,13 +370,13 @@ document.querySelectorAll("form").forEach((f) => {
         const c = i === parcelas - 1 ? centavos - base * (parcelas - 1) : base;
         b.set(ref(tipo, `${serie}_${m}`), {
           nome, valor: c / 100, total: valor, mes: m, fixa: false, serie, parcela: i + 1, parcelas,
-          criadoEm: serverTimestamp(),
+          criadoEm: serverTimestamp(), ordem: Date.now(), cor,
         });
       }
       await b.commit();
     } else {
       const r = doc(col(tipo));
-      const dados = { nome, valor, mes, fixa: f.fixa.checked, criadoEm: serverTimestamp() };
+      const dados = { nome, valor, mes, fixa: f.fixa.checked, criadoEm: serverTimestamp(), ordem: Date.now(), cor };
       if (dados.fixa) dados.serie = r.id;
       await setDoc(r, dados);
     }
