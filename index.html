@@ -51,6 +51,16 @@
   .handle { cursor:grab; color:var(--muted); user-select:none; touch-action:none; padding:0 4px; }
   .dot { width:36px; height:32px; padding:0; font-size:16px; line-height:1; text-align:center; }
   .sortable-ghost { opacity:.4; }
+  /* tooltip: aparece ao passar o mouse e ao tocar/focar no botão (celular) */
+  [data-tip] { position:relative; }
+  [data-tip]::after {
+    content:attr(data-tip); position:absolute; bottom:calc(100% + 6px); left:0; z-index:10;
+    width:max-content; max-width:230px; white-space:normal; text-align:left;
+    background:var(--text); color:var(--bg); font-size:12px; line-height:1.35; font-weight:400;
+    padding:6px 9px; border-radius:6px; pointer-events:none; opacity:0; visibility:hidden; transition:opacity .12s;
+  }
+  [data-tip]:hover::after, [data-tip]:focus-visible::after, button[data-tip]:focus::after { opacity:1; visibility:visible; }
+  li button[data-tip]:nth-last-child(-n+2)::after { left:auto; right:0; }
   .porcor { font-size:13px; color:var(--muted); margin-bottom:8px; display:flex; gap:12px; flex-wrap:wrap; min-height:20px; }
   .dica { grid-column:1 / -1; height:18px; line-height:18px; font-size:13px; color:var(--muted); }
   .sub { color:var(--muted); font-size:12px; margin-left:6px; }
@@ -107,8 +117,8 @@
         <div class="opcoes">
           <input type="hidden" name="cor" value="">
           <input type="hidden" name="reserva" value="">
-          <button type="button" id="corBtn" class="dot" title="Semáforo: clique para trocar a cor">○</button>
-          <button type="button" id="reservaBtn" class="dot tgl" title="Pago com a reserva">🏦</button>
+          <button type="button" id="corBtn" class="dot" aria-label="Semáforo" data-tip="Semáforo (clique para trocar): 🟢 saudável, 🟡 não dá pra fugir, 🔴 gasto à toa">○</button>
+          <button type="button" id="reservaBtn" class="dot tgl" aria-label="Pago com a reserva" data-tip="Pago com a reserva: não conta em “Vou gastar” nem na “Sobra”">🏦</button>
           <label class="chk"><input type="checkbox" name="fixa"> Fixa (repete todo mês)</label>
           <button class="primary">+ Saída</button>
         </div>
@@ -276,7 +286,7 @@ for (const tipo of TIPOS) {
 
 function btn(texto, titulo, fn) {
   const b = document.createElement("button");
-  b.type = "button"; b.textContent = texto; b.title = titulo; b.onclick = fn;
+  b.type = "button"; b.textContent = texto; b.dataset.tip = titulo; b.setAttribute("aria-label", titulo); b.onclick = fn;
   return b;
 }
 
@@ -284,7 +294,7 @@ function linha(tipo, it) {
   const li = document.createElement("li");
   li.dataset.id = it.id;
   if (tipo === "saidas" && it.cor) { li.classList.add("cor"); li.style.setProperty("--c", CORES[it.cor]); }
-  const handle = document.createElement("span"); handle.className = "handle"; handle.textContent = "⠿"; handle.title = "Arraste para reordenar";
+  const handle = document.createElement("span"); handle.className = "handle"; handle.textContent = "⠿"; handle.dataset.tip = "Arraste para reordenar";
   const nome = document.createElement("span"); nome.className = "n"; nome.textContent = it.nome;
   if (it.fixa || it.parcelas) {
     const t = document.createElement("span"); t.className = "tag";
