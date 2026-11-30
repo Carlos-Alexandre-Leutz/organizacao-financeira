@@ -95,12 +95,8 @@
         <input name="nome" placeholder="Nome (ex: Aluguel)" required>
         <input name="valor" type="number" step="0.01" min="0" placeholder="Valor total" required>
         <input name="parcelas" type="number" step="1" min="2" max="120" placeholder="Parcelas (opcional)" style="flex:1 1 110px">
-        <select name="cor" title="Cor do semáforo">
-          <option value="">Sem cor</option>
-          <option value="verde">🟢 Saudável</option>
-          <option value="amarelo">🟡 Não dá pra fugir</option>
-          <option value="vermelho">🔴 Gasto à toa</option>
-        </select>
+        <input type="hidden" name="cor" value="">
+        <button type="button" id="corBtn" class="dot" title="Semáforo: clique para trocar a cor">○</button>
         <span id="dica" class="dica"></span>
         <label class="chk"><input type="checkbox" name="fixa"> Fixa (repete todo mês)</label>
         <button class="primary">+ Saída</button>
@@ -346,7 +342,13 @@ function atualizarDica() {
   $("dica").textContent = v >= 0 && n > 1 ? `${n}x de ${brl(v / n)} (total ${brl(v)})` : "";
 }
 formSaidas.valor.oninput = formSaidas.parcelas.oninput = atualizarDica;
-formSaidas.addEventListener("reset", () => setTimeout(atualizarDica));
+formSaidas.addEventListener("reset", () => setTimeout(() => { formSaidas.cor.value = ""; atualizarDica(); mostrarCor(); }));
+
+function mostrarCor() {
+  const c = formSaidas.cor.value;
+  $("corBtn").textContent = c ? ROTULO[c] : "○";
+}
+$("corBtn").onclick = () => { formSaidas.cor.value = PROXIMA[formSaidas.cor.value]; mostrarCor(); };
 
 document.querySelectorAll("form").forEach((f) => {
   f.onsubmit = async (e) => {
