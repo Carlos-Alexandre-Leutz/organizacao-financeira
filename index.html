@@ -29,31 +29,38 @@
   .pos { color:var(--green); } .neg { color:var(--red); }
   section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:16px; }
   section h2 { font-size:16px; margin:0 0 10px; display:flex; justify-content:space-between; }
-  form { display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap; align-items:center; }
-  form input[name=nome] { flex:2 1 140px; } form input[name=valor] { flex:1 1 90px; }
+  /* formulários com colunas fixas: nada cresce nem muda de lugar enquanto se digita */
+  form { display:grid; gap:8px; margin-bottom:10px; align-items:center; grid-template-columns:minmax(0,1fr) 120px 150px; }
+  form.entrada { grid-template-columns:minmax(0,1fr) 120px; }
+  form input:not([type=checkbox]):not([type=hidden]) { width:100%; }
+  .opcoes { grid-column:1 / -1; display:flex; align-items:center; gap:10px; }
+  .opcoes .primary { margin-left:auto; }
   .chk { display:flex; align-items:center; gap:6px; color:var(--muted); font-size:14px; white-space:nowrap; }
   .chk input { padding:0; }
+  .tgl { opacity:.35; } .tgl.on { opacity:1; }
   ul { list-style:none; margin:0; padding:0; }
   li { display:flex; align-items:center; padding:8px 0; border-top:1px solid var(--line); gap:8px; flex-wrap:wrap; }
   li .n { flex:1 1 auto; }
   li .v { margin-left:auto; font-variant-numeric:tabular-nums; }
-  li button { padding:2px 8px; color:var(--muted); }
+  li button { padding:2px 8px; min-width:32px; color:var(--muted); }
   li input[type=text], li input[type=number] { padding:5px 8px; }
   li input.en { flex:2 1 120px; } li input.ev { flex:1 1 80px; }
   .tag { font-size:11px; color:var(--blue); border:1px solid var(--blue); border-radius:99px; padding:1px 7px; margin-left:6px; }
   li[data-id] { padding-left:6px; border-left:4px solid transparent; }
   li.cor { border-left-color:var(--c); background:color-mix(in srgb, var(--c) 10%, transparent); }
   .handle { cursor:grab; color:var(--muted); user-select:none; touch-action:none; padding:0 4px; }
-  .dot { padding:0 6px; font-size:16px; line-height:1.3; }
+  .dot { width:36px; height:32px; padding:0; font-size:16px; line-height:1; text-align:center; }
   .sortable-ghost { opacity:.4; }
-  .porcor { font-size:13px; color:var(--muted); margin-bottom:8px; display:flex; gap:12px; flex-wrap:wrap; }
-  .porcor:empty { display:none; }
-  .dica { flex:1 0 100%; font-size:13px; color:var(--muted); }
-  .dica:empty { display:none; }
+  .porcor { font-size:13px; color:var(--muted); margin-bottom:8px; display:flex; gap:12px; flex-wrap:wrap; min-height:20px; }
+  .dica { grid-column:1 / -1; height:18px; line-height:18px; font-size:13px; color:var(--muted); }
   .sub { color:var(--muted); font-size:12px; margin-left:6px; }
   .vazio { color:var(--muted); padding:8px 0; }
   .hidden { display:none; }
-  @media (max-width:480px){ .resumo{grid-template-columns:1fr;} }
+  @media (max-width:480px){
+    .resumo{grid-template-columns:1fr;}
+    form, form.entrada { grid-template-columns:1fr 1fr; }
+    form input[name=nome] { grid-column:1 / -1; }
+  }
 </style>
 </head>
 <body>
@@ -80,11 +87,13 @@
 
     <section>
       <h2>Entradas <span id="subEntradas" class="pos"></span></h2>
-      <form data-tipo="entradas">
+      <form data-tipo="entradas" class="entrada">
         <input name="nome" placeholder="Nome (ex: Salário)" required>
         <input name="valor" type="number" step="0.01" min="0" placeholder="Valor" required>
-        <label class="chk"><input type="checkbox" name="fixa"> Fixa (repete todo mês)</label>
-        <button class="primary">+ Entrada</button>
+        <div class="opcoes">
+          <label class="chk"><input type="checkbox" name="fixa"> Fixa (repete todo mês)</label>
+          <button class="primary">+ Entrada</button>
+        </div>
       </form>
       <ul id="listaEntradas"></ul>
     </section>
@@ -94,12 +103,16 @@
       <form data-tipo="saidas">
         <input name="nome" placeholder="Nome (ex: Aluguel)" required>
         <input name="valor" type="number" step="0.01" min="0" placeholder="Valor total" required>
-        <input name="parcelas" type="number" step="1" min="2" max="120" placeholder="Parcelas (opcional)" style="flex:1 1 110px">
-        <input type="hidden" name="cor" value="">
-        <button type="button" id="corBtn" class="dot" title="Semáforo: clique para trocar a cor">○</button>
+        <input name="parcelas" type="number" step="1" min="2" max="120" placeholder="Parcelas (opcional)">
+        <div class="opcoes">
+          <input type="hidden" name="cor" value="">
+          <input type="hidden" name="reserva" value="">
+          <button type="button" id="corBtn" class="dot" title="Semáforo: clique para trocar a cor">○</button>
+          <button type="button" id="reservaBtn" class="dot tgl" title="Pago com a reserva">🏦</button>
+          <label class="chk"><input type="checkbox" name="fixa"> Fixa (repete todo mês)</label>
+          <button class="primary">+ Saída</button>
+        </div>
         <span id="dica" class="dica"></span>
-        <label class="chk"><input type="checkbox" name="fixa"> Fixa (repete todo mês)</label>
-        <button class="primary">+ Saída</button>
       </form>
       <div id="porCor" class="porcor"></div>
       <ul id="listaSaidas"></ul>
@@ -191,7 +204,7 @@ async function gerarFixas(mes) {
       if (existentes.has(s) || !x.fixa || x.removida) continue;
       await setDoc(ref(tipo, `${s}_${mes}`), {
         nome: x.nome, valor: x.valor, mes, fixa: true, serie: s, criadoEm: serverTimestamp(),
-        ordem: x.ordem ?? Date.now(), cor: x.cor || "",
+        ordem: x.ordem ?? Date.now(), cor: x.cor || "", reserva: !!x.reserva,
       });
     }
   }
@@ -203,14 +216,17 @@ function render(tipo) {
   ul.innerHTML = "";
   if (!itens.length) ul.innerHTML = '<li class="vazio">Nada por aqui ainda.</li>';
   for (const it of itens) ul.append(it.id === editando ? linhaEdicao(tipo, it) : linha(tipo, it));
-  totais[tipo] = itens.reduce((s, i) => s + i.valor, 0);
+  // o que foi pago com a reserva não sai do salário: fica fora de "Vou gastar" e da "Sobra"
+  const doMes = itens.filter((i) => !i.reserva);
+  totais[tipo] = doMes.reduce((s, i) => s + i.valor, 0);
   if (tipo === "saidas") {
     const por = { verde: 0, amarelo: 0, vermelho: 0 };
-    itens.forEach((i) => { if (por[i.cor] !== undefined) por[i.cor] += i.valor; });
+    doMes.forEach((i) => { if (por[i.cor] !== undefined) por[i.cor] += i.valor; });
+    const daReserva = itens.filter((i) => i.reserva).reduce((s, i) => s + i.valor, 0);
     $("porCor").innerHTML = "";
-    for (const c of ["verde", "amarelo", "vermelho"]) {
-      if (por[c]) { const s = document.createElement("span"); s.textContent = `${ROTULO[c]} ${brl(por[c])}`; $("porCor").append(s); }
-    }
+    const partes = ["verde", "amarelo", "vermelho"].filter((c) => por[c]).map((c) => `${ROTULO[c]} ${brl(por[c])}`);
+    if (daReserva) partes.push(`🏦 ${brl(daReserva)} da reserva`);
+    partes.forEach((t) => { const s = document.createElement("span"); s.textContent = t; $("porCor").append(s); });
   }
   atualizarResumo();
 }
@@ -236,16 +252,18 @@ async function salvarOrdem(tipo, ids) {
   await b.commit();
 }
 
-async function mudarCor(tipo, it) {
-  const cor = PROXIMA[it.cor || ""];
+// muda um campo do item e repete nos meses seguintes da mesma conta fixa/parcelada
+async function atualizarCampo(tipo, it, campos) {
   const b = writeBatch(db);
-  b.update(ref(tipo, it.id), { cor });
+  b.update(ref(tipo, it.id), campos);
   if (it.serie) {
     const snap = await getDocs(query(col(tipo), where("serie", "==", it.serie)));
-    snap.docs.forEach((d) => { if (d.data().mes > it.mes) b.update(d.ref, { cor }); });
+    snap.docs.forEach((d) => { if (d.data().mes > it.mes) b.update(d.ref, campos); });
   }
   await b.commit();
 }
+const mudarCor = (tipo, it) => atualizarCampo(tipo, it, { cor: PROXIMA[it.cor || ""] });
+const mudarReserva = (tipo, it) => atualizarCampo(tipo, it, { reserva: !it.reserva });
 
 for (const tipo of TIPOS) {
   const ul = $(tipo === "entradas" ? "listaEntradas" : "listaSaidas");
@@ -281,7 +299,9 @@ function linha(tipo, it) {
   if (tipo === "saidas") {
     const dot = btn(it.cor ? ROTULO[it.cor] : "○", "Semáforo: clique para trocar a cor", () => mudarCor(tipo, it));
     dot.className = "dot";
-    li.append(dot);
+    const res = btn("🏦", "Pago com a reserva: clique para marcar/desmarcar", () => mudarReserva(tipo, it));
+    res.className = "dot tgl" + (it.reserva ? " on" : "");
+    li.append(dot, res);
   }
   li.append(
     btn("✎", "Editar", () => { editando = it.id; render(tipo); }),
@@ -342,12 +362,14 @@ function atualizarDica() {
   $("dica").textContent = v >= 0 && n > 1 ? `${n}x de ${brl(v / n)} (total ${brl(v)})` : "";
 }
 formSaidas.valor.oninput = formSaidas.parcelas.oninput = atualizarDica;
-formSaidas.addEventListener("reset", () => setTimeout(() => { formSaidas.cor.value = ""; atualizarDica(); mostrarCor(); }));
+formSaidas.addEventListener("reset", () => setTimeout(() => { formSaidas.cor.value = ""; formSaidas.reserva.value = ""; atualizarDica(); mostrarCor(); }));
 
 function mostrarCor() {
   const c = formSaidas.cor.value;
   $("corBtn").textContent = c ? ROTULO[c] : "○";
+  $("reservaBtn").classList.toggle("on", formSaidas.reserva.value === "1");
 }
+$("reservaBtn").onclick = () => { formSaidas.reserva.value = formSaidas.reserva.value === "1" ? "" : "1"; mostrarCor(); };
 $("corBtn").onclick = () => { formSaidas.cor.value = PROXIMA[formSaidas.cor.value]; mostrarCor(); };
 
 document.querySelectorAll("form").forEach((f) => {
@@ -360,6 +382,7 @@ document.querySelectorAll("form").forEach((f) => {
     const mes = $("mes").value;
     const parcelas = parseInt(f.elements.parcelas?.value) || 1;
     const cor = f.elements.cor?.value || "";
+    const reserva = f.elements.reserva?.value === "1";
     if (parcelas > 1) {
       // cria todas as parcelas já nos meses seguintes; acabam sozinhas
       // o valor digitado é o total; divide em centavos e a última parcela leva a sobra
@@ -372,13 +395,13 @@ document.querySelectorAll("form").forEach((f) => {
         const c = i === parcelas - 1 ? centavos - base * (parcelas - 1) : base;
         b.set(ref(tipo, `${serie}_${m}`), {
           nome, valor: c / 100, total: valor, mes: m, fixa: false, serie, parcela: i + 1, parcelas,
-          criadoEm: serverTimestamp(), ordem: Date.now(), cor,
+          criadoEm: serverTimestamp(), ordem: Date.now(), cor, reserva,
         });
       }
       await b.commit();
     } else {
       const r = doc(col(tipo));
-      const dados = { nome, valor, mes, fixa: f.fixa.checked, criadoEm: serverTimestamp(), ordem: Date.now(), cor };
+      const dados = { nome, valor, mes, fixa: f.fixa.checked, criadoEm: serverTimestamp(), ordem: Date.now(), cor, reserva };
       if (dados.fixa) dados.serie = r.id;
       await setDoc(r, dados);
     }
