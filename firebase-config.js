@@ -1,8 +1,8 @@
-// Cole aqui a config do seu app web do Firebase
-// (Console Firebase > Configurações do projeto > Seus apps > App da Web)
+// Config do app web do Firebase (projeto login-10-15442).
+// Não é secret: quem protege os dados são o login e as regras do Firestore.
 export const firebaseConfig = {
-  apiKey: "COLE_AQUI",
-  authDomain: "SEU_PROJETO.firebaseapp.com",
-  projectId: "SEU_PROJETO",
-  appId: "COLE_AQUI",
+  apiKey: "AIzaSyDhphd5FOOY00nDh8rpyzYNVRhQJU9zbeQ",
+  authDomain: "login-10-15442.firebaseapp.com",
+  projectId: "login-10-15442",
+  appId: "1:288116247350:web:6474d26cccd3d12d27c197",
 };
