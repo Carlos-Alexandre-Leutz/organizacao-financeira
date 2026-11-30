@@ -41,6 +41,9 @@
   li input[type=text], li input[type=number] { padding:5px 8px; }
   li input.en { flex:2 1 120px; } li input.ev { flex:1 1 80px; }
   .tag { font-size:11px; color:var(--blue); border:1px solid var(--blue); border-radius:99px; padding:1px 7px; margin-left:6px; }
+  .dica { flex:1 0 100%; font-size:13px; color:var(--muted); }
+  .dica:empty { display:none; }
+  .sub { color:var(--muted); font-size:12px; margin-left:6px; }
   .vazio { color:var(--muted); padding:8px 0; }
   .hidden { display:none; }
   @media (max-width:480px){ .resumo{grid-template-columns:1fr;} }
@@ -83,8 +86,9 @@
       <h2>Saídas <span id="subSaidas" class="neg"></span></h2>
       <form data-tipo="saidas">
         <input name="nome" placeholder="Nome (ex: Aluguel)" required>
-        <input name="valor" type="number" step="0.01" min="0" placeholder="Valor" required>
+        <input name="valor" type="number" step="0.01" min="0" placeholder="Valor total" required>
         <input name="parcelas" type="number" step="1" min="2" max="120" placeholder="Parcelas (opcional)" style="flex:1 1 110px">
+        <span id="dica" class="dica"></span>
         <label class="chk"><input type="checkbox" name="fixa"> Fixa (repete todo mês)</label>
         <button class="primary">+ Saída</button>
       </form>
@@ -197,6 +201,9 @@ function linha(tipo, it) {
     const t = document.createElement("span"); t.className = "tag";
     t.textContent = it.parcelas ? `${it.parcela}/${it.parcelas}` : "fixa";
     nome.append(t);
+    if (it.parcelas && it.total != null) {
+      const s = document.createElement("span"); s.className = "sub"; s.textContent = `de ${brl(it.total)}`; nome.append(s);
+    }
   }
   const v = document.createElement("span"); v.className = "v"; v.textContent = brl(it.valor);
   li.append(nome, v,
@@ -251,6 +258,14 @@ function atualizarResumo() {
   $("tSobra").className = sobra >= 0 ? "pos" : "neg";
 }
 
+const formSaidas = document.querySelector('form[data-tipo="saidas"]');
+function atualizarDica() {
+  const v = parseFloat(formSaidas.valor.value), n = parseInt(formSaidas.parcelas.value);
+  $("dica").textContent = v >= 0 && n > 1 ? `${n}x de ${brl(v / n)} (total ${brl(v)})` : "";
+}
+formSaidas.valor.oninput = formSaidas.parcelas.oninput = atualizarDica;
+formSaidas.addEventListener("reset", () => setTimeout(atualizarDica));
+
 document.querySelectorAll("form").forEach((f) => {
   f.onsubmit = async (e) => {
     e.preventDefault();
@@ -262,12 +277,17 @@ document.querySelectorAll("form").forEach((f) => {
     const parcelas = parseInt(f.elements.parcelas?.value) || 1;
     if (parcelas > 1) {
       // cria todas as parcelas já nos meses seguintes; acabam sozinhas
+      // o valor digitado é o total; divide em centavos e a última parcela leva a sobra
       const serie = doc(col(tipo)).id;
       const b = writeBatch(db);
+      const centavos = Math.round(valor * 100);
+      const base = Math.floor(centavos / parcelas);
       for (let i = 0; i < parcelas; i++) {
         const m = somarMeses(mes, i);
+        const c = i === parcelas - 1 ? centavos - base * (parcelas - 1) : base;
         b.set(ref(tipo, `${serie}_${m}`), {
-          nome, valor, mes: m, fixa: false, serie, parcela: i + 1, parcelas, criadoEm: serverTimestamp(),
+          nome, valor: c / 100, total: valor, mes: m, fixa: false, serie, parcela: i + 1, parcelas,
+          criadoEm: serverTimestamp(),
         });
       }
       await b.commit();
