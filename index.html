@@ -273,7 +273,6 @@ async function atualizarCampo(tipo, it, campos) {
   await b.commit();
 }
 const mudarCor = (tipo, it) => atualizarCampo(tipo, it, { cor: PROXIMA[it.cor || ""] });
-const mudarReserva = (tipo, it) => atualizarCampo(tipo, it, { reserva: !it.reserva });
 
 for (const tipo of TIPOS) {
   const ul = $(tipo === "entradas" ? "listaEntradas" : "listaSaidas");
@@ -296,6 +295,11 @@ function linha(tipo, it) {
   if (tipo === "saidas" && it.cor) { li.classList.add("cor"); li.style.setProperty("--c", CORES[it.cor]); }
   const handle = document.createElement("span"); handle.className = "handle"; handle.textContent = "⠿"; handle.dataset.tip = "Arraste para reordenar";
   const nome = document.createElement("span"); nome.className = "n"; nome.textContent = it.nome;
+  if (it.reserva) {
+    const r = document.createElement("span"); r.className = "tag reserva"; r.textContent = "🏦 reserva";
+    r.dataset.tip = "Pago com a reserva: não conta em “Vou gastar” nem na “Sobra”";
+    nome.append(r);
+  }
   if (it.fixa || it.parcelas) {
     const t = document.createElement("span"); t.className = "tag";
     t.textContent = it.parcelas ? `${it.parcela}/${it.parcelas}` : "fixa";
@@ -309,9 +313,7 @@ function linha(tipo, it) {
   if (tipo === "saidas") {
     const dot = btn(it.cor ? ROTULO[it.cor] : "○", "Semáforo: clique para trocar a cor", () => mudarCor(tipo, it));
     dot.className = "dot";
-    const res = btn("🏦", "Pago com a reserva: clique para marcar/desmarcar", () => mudarReserva(tipo, it));
-    res.className = "dot tgl" + (it.reserva ? " on" : "");
-    li.append(dot, res);
+    li.append(dot);
   }
   li.append(
     btn("✎", "Editar", () => { editando = it.id; render(tipo); }),
@@ -329,6 +331,10 @@ function linhaEdicao(tipo, it) {
   const fixa = document.createElement("input"); fixa.type = "checkbox"; fixa.checked = !!it.fixa;
   lbl.append(fixa, " Fixa");
   if (it.parcelas) lbl.classList.add("hidden");
+  const lblRes = document.createElement("label"); lblRes.className = "chk";
+  const reserva = document.createElement("input"); reserva.type = "checkbox"; reserva.checked = !!it.reserva;
+  lblRes.append(reserva, " Reserva");
+  if (tipo !== "saidas") lblRes.classList.add("hidden");
   const salvar = btn("Salvar", "Salvar", async () => {
     const n = nome.value.trim(), val = parseFloat(valor.value);
     if (!n || !(val >= 0)) return;
@@ -337,9 +343,10 @@ function linhaEdicao(tipo, it) {
     editando = null;
     render(tipo);
     await updateDoc(ref(tipo, it.id), dados);
+    if (tipo === "saidas" && reserva.checked !== !!it.reserva) await atualizarCampo(tipo, it, { reserva: reserva.checked });
   });
   salvar.className = "primary";
-  li.append(nome, valor, lbl, salvar, btn("Cancelar", "Cancelar", () => { editando = null; render(tipo); }));
+  li.append(nome, valor, lbl, lblRes, salvar, btn("Cancelar", "Cancelar", () => { editando = null; render(tipo); }));
   return li;
 }
 
