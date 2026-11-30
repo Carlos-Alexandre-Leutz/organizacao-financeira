@@ -209,8 +209,9 @@ function linhaEdicao(tipo, it) {
     if (!n || !(val >= 0)) return;
     const dados = { nome: n, valor: val, fixa: fixa.checked };
     if (fixa.checked && !it.serie) dados.serie = it.id;
-    await updateDoc(ref(tipo, it.id), dados);
     editando = null;
+    render(tipo);
+    await updateDoc(ref(tipo, it.id), dados);
   });
   salvar.className = "primary";
   li.append(nome, valor, lbl, salvar, btn("Cancelar", "Cancelar", () => { editando = null; render(tipo); }));
