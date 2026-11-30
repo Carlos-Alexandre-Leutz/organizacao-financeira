@@ -19,7 +19,7 @@
   h1 { font-size:20px; margin:0; }
   button { font:inherit; cursor:pointer; border:1px solid var(--line); background:var(--card); color:var(--text); padding:8px 14px; border-radius:8px; }
   button.primary { background:var(--blue); border-color:var(--blue); color:#fff; }
-  input { font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--text); min-width:0; }
+  input, select { font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--text); min-width:0; }
   .center { text-align:center; margin-top:20vh; }
   .center h1 { font-size:26px; margin-bottom:20px; }
   .resumo { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:16px; }
@@ -29,33 +29,47 @@
   .pos { color:var(--green); } .neg { color:var(--red); }
   section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:16px; }
   section h2 { font-size:16px; margin:0 0 10px; display:flex; justify-content:space-between; }
+
   /* formulários com colunas fixas: nada cresce nem muda de lugar enquanto se digita */
   form { display:grid; gap:8px; margin-bottom:10px; align-items:center; grid-template-columns:minmax(0,1fr) 120px 150px; }
   form.entrada { grid-template-columns:minmax(0,1fr) 120px; }
   form input:not([type=checkbox]):not([type=hidden]) { width:100%; }
   .opcoes { grid-column:1 / -1; display:flex; align-items:center; gap:10px; }
   .opcoes .primary { margin-left:auto; }
+  .opcoes select { flex:0 1 150px; }
   .chk { display:flex; align-items:center; gap:6px; color:var(--muted); font-size:14px; white-space:nowrap; }
   .chk input { padding:0; }
   .tgl { opacity:.35; } .tgl.on { opacity:1; }
+  .dica { grid-column:1 / -1; height:18px; line-height:18px; font-size:13px; color:var(--muted); }
+
   ul { list-style:none; margin:0; padding:0; }
   li { display:flex; align-items:center; padding:8px 0; border-top:1px solid var(--line); gap:8px; flex-wrap:wrap; }
   li .n { flex:1 1 auto; }
   li .v { margin-left:auto; font-variant-numeric:tabular-nums; }
   li button { padding:2px 8px; min-width:32px; color:var(--muted); }
-  li input[type=text], li input[type=number] { padding:5px 8px; }
+  li input[type=text], li input[type=number], li select { padding:5px 8px; }
   li input.en { flex:2 1 120px; } li input.ev { flex:1 1 80px; }
   .tag { font-size:11px; color:var(--blue); border:1px solid var(--blue); border-radius:99px; padding:1px 7px; margin-left:6px; }
-  li[data-id] { padding-left:6px; border-left:4px solid transparent; }
+  li[data-id], li[data-ids] { padding-left:6px; border-left:4px solid transparent; }
   li.cor { border-left-color:var(--c); background:color-mix(in srgb, var(--c) 10%, transparent); }
   .handle { cursor:grab; color:var(--muted); user-select:none; touch-action:none; padding:0 4px; }
   .dot { width:36px; height:32px; padding:0; font-size:16px; line-height:1; text-align:center; }
   .sortable-ghost { opacity:.4; }
-  li[data-ids] { padding-left:6px; border-left:4px solid transparent; }
-  li[data-ids].cor { border-left-color:var(--c); background:color-mix(in srgb, var(--c) 10%, transparent); }
   .n.abre { cursor:pointer; user-select:none; }
-  ul.sub { flex:1 0 100%; margin:2px 0 0 26px; }
+  ul.subs { flex:1 0 calc(100% - 26px); margin:2px 0 0 26px; }
   li.sub-li { border-top:1px dashed var(--line); padding:5px 0; }
+  .porcor { font-size:13px; color:var(--muted); margin-bottom:8px; display:flex; gap:12px; flex-wrap:wrap; min-height:20px; }
+  .sub { color:var(--muted); font-size:12px; margin-left:6px; }
+  .vazio { color:var(--muted); padding:8px 0; }
+  .hidden { display:none; }
+
+  /* blocos de categoria */
+  .bloco { margin-top:12px; }
+  .bloco-h { display:flex; align-items:center; gap:8px; font-size:14px; }
+  .bloco-h .sw { width:12px; height:12px; border-radius:3px; flex:none; }
+  .bloco-h .bt { margin-left:auto; color:var(--muted); font-variant-numeric:tabular-nums; }
+  .bloco ul { margin-top:4px; min-height:8px; }
+
   /* tooltip: aparece ao passar o mouse e ao tocar/focar no botão (celular) */
   [data-tip] { position:relative; }
   [data-tip]::after {
@@ -66,15 +80,27 @@
   }
   [data-tip]:hover::after, [data-tip]:focus-visible::after, button[data-tip]:focus::after { opacity:1; visibility:visible; }
   li button[data-tip]:nth-last-child(-n+2)::after { left:auto; right:0; }
-  .porcor { font-size:13px; color:var(--muted); margin-bottom:8px; display:flex; gap:12px; flex-wrap:wrap; min-height:20px; }
-  .dica { grid-column:1 / -1; height:18px; line-height:18px; font-size:13px; color:var(--muted); }
-  .sub { color:var(--muted); font-size:12px; margin-left:6px; }
-  .vazio { color:var(--muted); padding:8px 0; }
-  .hidden { display:none; }
+
+  /* gráfico: fica fora do <main>. Em tela larga vai para o lado direito (o main não sai do lugar); em tela estreita fica abaixo */
+  .grafico { max-width:720px; margin:0 auto 16px; padding:0 16px; }
+  .grafico .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  .grafico h2 { font-size:16px; margin:0 0 10px; }
+  #pizza svg { display:block; width:100%; max-width:240px; margin:0 auto; }
+  #pizza text { fill:#fff; font-size:11px; font-weight:700; text-anchor:middle; dominant-baseline:middle; pointer-events:none; }
+  #legenda { margin-top:12px; }
+  #legenda li { border-top:0; padding:3px 0; font-size:14px; flex-wrap:nowrap; }
+  #legenda .sw { width:12px; height:12px; border-radius:3px; flex:none; }
+  #legenda .nm { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #legenda .pc { font-variant-numeric:tabular-nums; font-weight:600; }
+  #legenda .vl { color:var(--muted); font-variant-numeric:tabular-nums; font-size:12px; min-width:76px; text-align:right; }
+  @media (min-width:1380px) {
+    .grafico { position:fixed; top:16px; left:calc(50% + 384px); width:300px; max-width:none; margin:0; padding:0; max-height:calc(100vh - 32px); overflow:auto; }
+  }
   @media (max-width:480px){
     .resumo{grid-template-columns:1fr;}
     form, form.entrada { grid-template-columns:1fr 1fr; }
     form input[name=nome] { grid-column:1 / -1; }
+    .opcoes { flex-wrap:wrap; }
   }
 </style>
 </head>
@@ -116,15 +142,16 @@
     <section>
       <h2>Saídas <span id="subSaidas" class="neg"></span></h2>
       <form data-tipo="saidas">
-        <input name="nome" list="nomesSaidas" autocomplete="off" placeholder="Nome (ex: Feira, Mercado)" required>
+        <input name="nome" list="nomesSaidas" autocomplete="off" placeholder="Nome (ex: Feira)" required>
         <input name="valor" type="number" step="0.01" min="0" placeholder="Valor total" required>
-        <input name="parcelas" type="number" step="1" min="2" max="120" placeholder="Parcelas (opcional)">
+        <input name="parcelas" type="number" step="1" min="2" max="120" placeholder="Nº parcelas">
         <div class="opcoes">
           <input type="hidden" name="cor" value="">
           <input type="hidden" name="reserva" value="">
           <button type="button" id="corBtn" class="dot" aria-label="Semáforo" data-tip="Semáforo (clique para trocar): 🟢 saudável, 🟡 não dá pra fugir, 🔴 gasto à toa">○</button>
           <button type="button" id="reservaBtn" class="dot tgl" aria-label="Pago com a reserva" data-tip="Pago com a reserva: não conta em “Vou gastar” nem na “Sobra”">🏦</button>
-          <label class="chk"><input type="checkbox" name="fixa"> Fixa (repete todo mês)</label>
+          <select name="categoria" title="Categoria"></select>
+          <label class="chk"><input type="checkbox" name="fixa"> Fixa</label>
           <button class="primary">+ Saída</button>
         </div>
         <span id="dica" class="dica"></span>
@@ -132,10 +159,18 @@
       <datalist id="nomesEntradas"></datalist>
       <datalist id="nomesSaidas"></datalist>
       <div id="porCor" class="porcor"></div>
-      <ul id="listaSaidas"></ul>
+      <div id="listaSaidas"></div>
     </section>
   </div>
 </main>
+
+<aside id="grafico" class="grafico hidden">
+  <div class="card">
+    <h2>Gastos do mês por categoria</h2>
+    <div id="pizza"></div>
+    <ul id="legenda"></ul>
+  </div>
+</aside>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>
 <script type="module">
@@ -157,6 +192,9 @@ let user = null, unsubs = [], editando = null;
 const totais = { entradas: 0, saidas: 0 };
 const itensAtuais = { entradas: [], saidas: [] };
 
+const CAT_PADRAO = ["Mercado", "Passeio", "Transporte", "Saúde", "Contas da casa", "Outros"];
+let categorias = [...CAT_PADRAO];
+
 const hoje = new Date();
 $("mes").value = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}`;
 
@@ -173,8 +211,16 @@ const CORES = { verde: "#16a34a", amarelo: "#eab308", vermelho: "#dc2626" };
 const PROXIMA = { "": "verde", verde: "amarelo", amarelo: "vermelho", vermelho: "" };
 const ROTULO = { verde: "🟢", amarelo: "🟡", vermelho: "🔴" };
 
+const PALETA = ["#2563eb", "#16a34a", "#f59e0b", "#0ea5e9", "#8b5cf6", "#0891b2", "#db2777", "#65a30d", "#ea580c", "#475569"];
+const corCategoria = (c) => {
+  const i = categorias.indexOf(c);
+  return c && i >= 0 ? PALETA[i % PALETA.length] : "#94a3b8";
+};
+const rotuloCategoria = (c) => c || "Sem categoria";
+
 const col = (tipo) => collection(db, "users", user.uid, tipo);
 const ref = (tipo, id) => doc(db, "users", user.uid, tipo, id);
+const refConfig = () => doc(db, "users", user.uid, "config", "geral");
 
 $("btnLogin").onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch((e) => alert(e.message));
 $("btnSair").onclick = () => signOut(auth);
@@ -184,6 +230,7 @@ onAuthStateChanged(auth, (u) => {
   user = u;
   $("login").classList.toggle("hidden", !!u);
   $("app").classList.toggle("hidden", !u);
+  $("grafico").classList.toggle("hidden", !u);
   if (u) escutar(); else desinscrever();
 });
 
@@ -193,6 +240,12 @@ function escutar() {
   desinscrever();
   const mes = $("mes").value;
   if (!mes) return;
+  unsubs.push(onSnapshot(refConfig(), (snap) => {
+    const lista = snap.exists() && Array.isArray(snap.data().categorias) ? snap.data().categorias : CAT_PADRAO;
+    categorias = [...lista];
+    preencherSeletor($("formSaidasCat"), $("formSaidasCat").value, true);
+    render("saidas");
+  }, (e) => console.error("Erro ao ler categorias", e)));
   for (const tipo of TIPOS) {
     unsubs.push(onSnapshot(query(col(tipo), where("mes", "==", mes)), (snap) => {
       itensAtuais[tipo] = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
@@ -221,18 +274,75 @@ async function gerarFixas(mes) {
       if (existentes.has(s) || !x.fixa || x.removida) continue;
       await setDoc(ref(tipo, `${s}_${mes}`), {
         nome: x.nome, valor: x.valor, mes, fixa: true, serie: s, criadoEm: serverTimestamp(),
-        ordem: x.ordem ?? Date.now(), cor: x.cor || "", reserva: !!x.reserva,
+        ordem: x.ordem ?? Date.now(), cor: x.cor || "", reserva: !!x.reserva, categoria: x.categoria || "",
       });
     }
   }
 }
 
-function render(tipo) {
-  const ul = $(tipo === "entradas" ? "listaEntradas" : "listaSaidas");
-  const itens = itensAtuais[tipo].filter((i) => !i.removida);
-  ul.innerHTML = "";
-  if (!itens.length) ul.innerHTML = '<li class="vazio">Nada por aqui ainda.</li>';
-  // lançamentos avulsos com o mesmo nome (ex: Feira 10, Feira 15) viram uma linha só com o total
+/* ---------- categorias ---------- */
+
+function salvarCategorias() {
+  return setDoc(refConfig(), { categorias }, { merge: true })
+    .catch((e) => alert("Erro ao salvar categoria: " + e.message));
+}
+
+// preenche um <select> de categoria; "comNova" acrescenta a opção de criar uma nova
+function preencherSeletor(sel, atual, comNova) {
+  const nomes = [...categorias];
+  if (atual && !nomes.includes(atual)) nomes.push(atual);
+  sel.innerHTML = "";
+  const add = (v, t) => { const o = document.createElement("option"); o.value = v; o.textContent = t; sel.append(o); };
+  add("", "Sem categoria");
+  nomes.forEach((n) => add(n, n));
+  if (comNova) add("__nova__", "＋ Nova categoria…");
+  sel.value = atual || "";
+  sel.dataset.prev = sel.value;
+}
+
+function ligarNovaCategoria(sel) {
+  sel.onchange = () => {
+    if (sel.value !== "__nova__") { sel.dataset.prev = sel.value; return; }
+    const n = (prompt("Nome da nova categoria:") || "").trim();
+    if (!n) { sel.value = sel.dataset.prev || ""; return; }
+    const ja = categorias.find((c) => chaveDe(c) === chaveDe(n));
+    if (!ja) { categorias = [...categorias, n]; salvarCategorias(); }
+    preencherSeletor(sel, ja || n, true);
+  };
+}
+
+/* ---------- lista ---------- */
+
+const chaveDe = (nome) => nome.trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+const abertos = new Set();
+
+function idsDe(ul) {
+  return [...ul.querySelectorAll(":scope > li[data-id], :scope > li[data-ids]")]
+    .flatMap((l) => (l.dataset.ids || l.dataset.id).split(","));
+}
+
+function criarSortable(tipo, ul) {
+  Sortable.create(ul, {
+    group: tipo, handle: ".handle", animation: 150, filter: ".vazio",
+    onEnd: async (evt) => {
+      try {
+        if (evt.to !== evt.from && tipo === "saidas") {
+          // arrastou para outro bloco: muda a categoria dos itens movidos
+          const destino = evt.to.dataset.cat || "";
+          const mapa = Object.fromEntries(itensAtuais[tipo].map((i) => [i.id, i]));
+          for (const id of (evt.item.dataset.ids || evt.item.dataset.id).split(",")) {
+            const it = mapa[id];
+            if (it && (it.categoria || "") !== destino) await atualizarCampo(tipo, it, { categoria: destino });
+          }
+        }
+        await salvarOrdem(tipo, idsDe(evt.to));
+      } catch (e) { alert("Erro ao salvar a ordem: " + e.message); }
+    },
+  });
+}
+
+// lançamentos avulsos com o mesmo nome (ex: Feira 10, Feira 15) viram uma linha só com o total
+function emitirItens(tipo, itens, ul) {
   const avulso = (i) => !i.fixa && !i.parcelas;
   const porChave = new Map();
   itens.filter(avulso).forEach((i) => {
@@ -250,25 +360,126 @@ function render(tipo) {
       ul.append(it.id === editando ? linhaEdicao(tipo, it) : linha(tipo, it));
     }
   }
-  const dl = $(tipo === "entradas" ? "nomesEntradas" : "nomesSaidas");
-  dl.innerHTML = "";
-  [...new Set(itens.map((i) => i.nome))].forEach((n) => { const o = document.createElement("option"); o.value = n; dl.append(o); });
+}
+
+function render(tipo) {
+  const itens = itensAtuais[tipo].filter((i) => !i.removida);
   // o que foi pago com a reserva não sai do salário: fica fora de "Vou gastar" e da "Sobra"
   const doMes = itens.filter((i) => !i.reserva);
   totais[tipo] = doMes.reduce((s, i) => s + i.valor, 0);
-  if (tipo === "saidas") {
-    const por = { verde: 0, amarelo: 0, vermelho: 0 };
-    doMes.forEach((i) => { if (por[i.cor] !== undefined) por[i.cor] += i.valor; });
-    const daReserva = itens.filter((i) => i.reserva).reduce((s, i) => s + i.valor, 0);
-    $("porCor").innerHTML = "";
-    const partes = ["verde", "amarelo", "vermelho"].filter((c) => por[c]).map((c) => `${ROTULO[c]} ${brl(por[c])}`);
-    if (daReserva) partes.push(`🏦 ${brl(daReserva)} da reserva`);
-    partes.forEach((t) => { const s = document.createElement("span"); s.textContent = t; $("porCor").append(s); });
+
+  if (tipo === "entradas") {
+    const ul = $("listaEntradas");
+    ul.innerHTML = "";
+    if (!itens.length) ul.innerHTML = '<li class="vazio">Nada por aqui ainda.</li>';
+    emitirItens(tipo, itens, ul);
+    criarSortable(tipo, ul);
+  } else {
+    renderSaidas(itens, doMes);
   }
+
+  const dl = $(tipo === "entradas" ? "nomesEntradas" : "nomesSaidas");
+  dl.innerHTML = "";
+  [...new Set(itens.map((i) => i.nome))].forEach((n) => { const o = document.createElement("option"); o.value = n; dl.append(o); });
   atualizarResumo();
+  if (tipo === "saidas") atualizarGrafico();
 }
 
-// grava a nova ordem do mês e repete nos meses seguintes que já existem (mesma conta fixa/parcelada)
+function renderSaidas(itens, doMes) {
+  const cont = $("listaSaidas");
+  cont.innerHTML = "";
+  if (!itens.length) cont.innerHTML = '<p class="vazio">Nada por aqui ainda.</p>';
+
+  // um bloco por categoria (na ordem da lista), mais categorias antigas e "sem categoria" no fim
+  const usadas = [...new Set(itens.map((i) => i.categoria || ""))];
+  const ordem = [...categorias.filter((c) => usadas.includes(c)), ...usadas.filter((c) => c && !categorias.includes(c))];
+  if (usadas.includes("")) ordem.push("");
+  for (const cat of ordem) {
+    const doBloco = itens.filter((i) => (i.categoria || "") === cat);
+    const soma = doBloco.filter((i) => !i.reserva).reduce((s, i) => s + i.valor, 0);
+    const bloco = document.createElement("div"); bloco.className = "bloco";
+    const h = document.createElement("div"); h.className = "bloco-h";
+    const sw = document.createElement("span"); sw.className = "sw"; sw.style.background = corCategoria(cat);
+    const nome = document.createElement("strong"); nome.textContent = rotuloCategoria(cat);
+    const bt = document.createElement("span"); bt.className = "bt";
+    bt.textContent = totais.saidas > 0 ? `${brl(soma)} · ${pct(soma / totais.saidas)}` : brl(soma);
+    h.append(sw, nome, bt);
+    const ul = document.createElement("ul"); ul.dataset.cat = cat;
+    emitirItens("saidas", doBloco, ul);
+    criarSortable("saidas", ul);
+    bloco.append(h, ul);
+    cont.append(bloco);
+  }
+
+  const por = { verde: 0, amarelo: 0, vermelho: 0 };
+  doMes.forEach((i) => { if (por[i.cor] !== undefined) por[i.cor] += i.valor; });
+  const daReserva = itens.filter((i) => i.reserva).reduce((s, i) => s + i.valor, 0);
+  $("porCor").innerHTML = "";
+  const partes = ["verde", "amarelo", "vermelho"].filter((c) => por[c]).map((c) => `${ROTULO[c]} ${brl(por[c])}`);
+  if (daReserva) partes.push(`🏦 ${brl(daReserva)} da reserva`);
+  partes.forEach((t) => { const s = document.createElement("span"); s.textContent = t; $("porCor").append(s); });
+}
+
+const pct = (f) => `${(f * 100).toFixed(1).replace(".", ",")}%`;
+
+/* ---------- gráfico de pizza ---------- */
+
+function atualizarGrafico() {
+  const por = new Map();
+  itensAtuais.saidas.filter((i) => !i.removida && !i.reserva).forEach((i) => {
+    const c = i.categoria || "";
+    por.set(c, (por.get(c) || 0) + i.valor);
+  });
+  const total = [...por.values()].reduce((a, b) => a + b, 0);
+  const alvo = $("pizza"), leg = $("legenda");
+  alvo.innerHTML = ""; leg.innerHTML = "";
+  if (!(total > 0)) { alvo.innerHTML = '<p class="vazio">Sem gastos neste mês.</p>'; return; }
+
+  const fatias = [...por.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  const NS = "http://www.w3.org/2000/svg";
+  const el = (nome, attrs) => {
+    const e = document.createElementNS(NS, nome);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    return e;
+  };
+  const R = 90, C = 100;
+  const pt = (a, r = R) => [C + r * Math.cos(a), C + r * Math.sin(a)];
+  const svg = el("svg", { viewBox: "0 0 200 200", role: "img", "aria-label": "Gastos por categoria" });
+  let ang = -Math.PI / 2;
+  for (const [c, v] of fatias) {
+    const f = v / total, fim = ang + f * 2 * Math.PI;
+    let forma;
+    if (f > 0.9999) {
+      forma = el("circle", { cx: C, cy: C, r: R });
+    } else {
+      const [x0, y0] = pt(ang), [x1, y1] = pt(fim);
+      forma = el("path", { d: `M${C} ${C} L${x0} ${y0} A${R} ${R} 0 ${f > 0.5 ? 1 : 0} 1 ${x1} ${y1} Z` });
+    }
+    forma.setAttribute("fill", corCategoria(c));
+    forma.setAttribute("stroke", "var(--card)"); forma.setAttribute("stroke-width", "2");
+    const t = el("title", {}); t.textContent = `${rotuloCategoria(c)}: ${brl(v)} (${pct(f)})`;
+    forma.append(t);
+    svg.append(forma);
+    if (f >= 0.06) {
+      const [tx, ty] = pt(ang + (fim - ang) / 2, R * 0.62);
+      const txt = el("text", { x: tx, y: ty }); txt.textContent = pct(f);
+      svg.append(txt);
+    }
+    const li = document.createElement("li");
+    const sw = document.createElement("span"); sw.className = "sw"; sw.style.background = corCategoria(c);
+    const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = rotuloCategoria(c);
+    const pc = document.createElement("span"); pc.className = "pc"; pc.textContent = pct(f);
+    const vl = document.createElement("span"); vl.className = "vl"; vl.textContent = brl(v);
+    li.append(sw, nm, pc, vl);
+    leg.append(li);
+    ang = fim;
+  }
+  alvo.append(svg);
+}
+
+/* ---------- ordem, edição e remoção ---------- */
+
+// grava a nova ordem do bloco e repete nos meses seguintes que já existem (mesma conta fixa/parcelada)
 async function salvarOrdem(tipo, ids) {
   const mapa = Object.fromEntries(itensAtuais[tipo].map((i) => [i.id, i]));
   const b = writeBatch(db);
@@ -301,27 +512,14 @@ async function atualizarCampo(tipo, it, campos) {
 }
 const mudarCor = (tipo, it) => atualizarCampo(tipo, it, { cor: PROXIMA[it.cor || ""] });
 
-for (const tipo of TIPOS) {
-  const ul = $(tipo === "entradas" ? "listaEntradas" : "listaSaidas");
-  Sortable.create(ul, {
-    handle: ".handle", animation: 150, filter: ".vazio",
-    onEnd: () => salvarOrdem(tipo, [...ul.querySelectorAll(":scope > li[data-id], :scope > li[data-ids]")]
-      .flatMap((l) => (l.dataset.ids || l.dataset.id).split(",")))
-      .catch((e) => alert("Erro ao salvar a ordem: " + e.message)),
-  });
-}
-
 function btn(texto, titulo, fn) {
   const b = document.createElement("button");
   b.type = "button"; b.textContent = texto; b.dataset.tip = titulo; b.setAttribute("aria-label", titulo); b.onclick = fn;
   return b;
 }
 
-const chaveDe = (nome) => nome.trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-const abertos = new Set();
-
 function alca() {
-  const h = document.createElement("span"); h.className = "handle"; h.textContent = "⠿"; h.dataset.tip = "Arraste para reordenar";
+  const h = document.createElement("span"); h.className = "handle"; h.textContent = "⠿"; h.dataset.tip = "Arraste para reordenar (ou para outra categoria)";
   return h;
 }
 
@@ -358,7 +556,7 @@ function linhaGrupo(tipo, chave, membros) {
     await b.commit();
   }));
   if (aberto) {
-    const sub = document.createElement("ul"); sub.className = "sub";
+    const sub = document.createElement("ul"); sub.className = "subs";
     membros.forEach((m) => sub.append(m.id === editando ? linhaEdicao(tipo, m) : linha(tipo, m, true)));
     li.append(sub);
   }
@@ -410,7 +608,10 @@ function linhaEdicao(tipo, it) {
   const lblRes = document.createElement("label"); lblRes.className = "chk";
   const reserva = document.createElement("input"); reserva.type = "checkbox"; reserva.checked = !!it.reserva;
   lblRes.append(reserva, " Reserva");
-  if (tipo !== "saidas") lblRes.classList.add("hidden");
+  const sel = document.createElement("select"); sel.id = "";
+  preencherSeletor(sel, it.categoria || "", true);
+  ligarNovaCategoria(sel);
+  if (tipo !== "saidas") { lblRes.classList.add("hidden"); sel.classList.add("hidden"); }
   const salvar = btn("Salvar", "Salvar", async () => {
     const n = nome.value.trim(), val = parseFloat(valor.value);
     if (!n || !(val >= 0)) return;
@@ -419,10 +620,15 @@ function linhaEdicao(tipo, it) {
     editando = null;
     render(tipo);
     await updateDoc(ref(tipo, it.id), dados);
-    if (tipo === "saidas" && reserva.checked !== !!it.reserva) await atualizarCampo(tipo, it, { reserva: reserva.checked });
+    if (tipo === "saidas") {
+      const extra = {};
+      if (reserva.checked !== !!it.reserva) extra.reserva = reserva.checked;
+      if (sel.value !== (it.categoria || "")) extra.categoria = sel.value;
+      if (Object.keys(extra).length) await atualizarCampo(tipo, it, extra);
+    }
   });
   salvar.className = "primary";
-  li.append(nome, valor, lbl, lblRes, salvar, btn("Cancelar", "Cancelar", () => { editando = null; render(tipo); }));
+  li.append(nome, valor, sel, lbl, lblRes, salvar, btn("Cancelar", "Cancelar", () => { editando = null; render(tipo); }));
   return li;
 }
 
@@ -449,13 +655,23 @@ function atualizarResumo() {
   $("tSobra").className = sobra >= 0 ? "pos" : "neg";
 }
 
+/* ---------- formulários ---------- */
+
 const formSaidas = document.querySelector('form[data-tipo="saidas"]');
+formSaidas.elements.categoria.id = "formSaidasCat";
+preencherSeletor($("formSaidasCat"), "", true);
+ligarNovaCategoria($("formSaidasCat"));
+
 function atualizarDica() {
   const v = parseFloat(formSaidas.valor.value), n = parseInt(formSaidas.parcelas.value);
   $("dica").textContent = v >= 0 && n > 1 ? `${n}x de ${brl(v / n)} (total ${brl(v)})` : "";
 }
 formSaidas.valor.oninput = formSaidas.parcelas.oninput = atualizarDica;
-formSaidas.addEventListener("reset", () => setTimeout(() => { formSaidas.cor.value = ""; formSaidas.reserva.value = ""; atualizarDica(); mostrarCor(); }));
+formSaidas.addEventListener("reset", () => setTimeout(() => {
+  formSaidas.cor.value = ""; formSaidas.reserva.value = "";
+  preencherSeletor($("formSaidasCat"), "", true);
+  atualizarDica(); mostrarCor();
+}));
 
 function mostrarCor() {
   const c = formSaidas.cor.value;
@@ -476,8 +692,8 @@ document.querySelectorAll("form").forEach((f) => {
     const parcelas = parseInt(f.elements.parcelas?.value) || 1;
     const cor = f.elements.cor?.value || "";
     const reserva = f.elements.reserva?.value === "1";
+    const categoria = f.elements.categoria?.value === "__nova__" ? "" : (f.elements.categoria?.value || "");
     if (parcelas > 1) {
-      // cria todas as parcelas já nos meses seguintes; acabam sozinhas
       // o valor digitado é o total; divide em centavos e a última parcela leva a sobra
       const serie = doc(col(tipo)).id;
       const b = writeBatch(db);
@@ -488,13 +704,13 @@ document.querySelectorAll("form").forEach((f) => {
         const c = i === parcelas - 1 ? centavos - base * (parcelas - 1) : base;
         b.set(ref(tipo, `${serie}_${m}`), {
           nome, valor: c / 100, total: valor, mes: m, fixa: false, serie, parcela: i + 1, parcelas,
-          criadoEm: serverTimestamp(), ordem: Date.now(), cor, reserva,
+          criadoEm: serverTimestamp(), ordem: Date.now(), cor, reserva, categoria,
         });
       }
       await b.commit();
     } else {
       const r = doc(col(tipo));
-      const dados = { nome, valor, mes, fixa: f.fixa.checked, criadoEm: serverTimestamp(), ordem: Date.now(), cor, reserva };
+      const dados = { nome, valor, mes, fixa: f.fixa.checked, criadoEm: serverTimestamp(), ordem: Date.now(), cor, reserva, categoria };
       if (dados.fixa) dados.serie = r.id;
       await setDoc(r, dados);
     }
