@@ -660,19 +660,6 @@ function perguntar(texto, opcoes) {
   });
 }
 
-// depois de tirar a conta fixa só deste mês, deixa o formulário pronto para lançar o valor que realmente gastou
-function prepararSubstituto(tipo, it) {
-  const f = document.querySelector(`form[data-tipo="${tipo}"]`);
-  f.nome.value = it.nome;
-  if (tipo === "saidas") {
-    preencherSeletor($("formSaidasCat"), it.categoria || "", true);
-    formSaidas.cor.value = it.cor || "";
-    mostrarCor();
-  }
-  f.valor.value = "";
-  f.valor.focus();
-}
-
 async function remover(tipo, it) {
   if (it.parcelas) {
     if (!confirm(`Remover "${it.nome}" (${it.parcela}/${it.parcelas}) e as parcelas seguintes?`)) return;
@@ -689,7 +676,6 @@ async function remover(tipo, it) {
     if (r === "mes") {
       // some só deste mês (fica marcada para não voltar) e a conta segue nos próximos meses
       await updateDoc(ref(tipo, it.id), { removida: true, soEsteMes: true });
-      prepararSubstituto(tipo, it);
     } else if (r === "todos") {
       const b = writeBatch(db);
       b.update(ref(tipo, it.id), { removida: true });
