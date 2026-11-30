@@ -51,6 +51,11 @@
   .handle { cursor:grab; color:var(--muted); user-select:none; touch-action:none; padding:0 4px; }
   .dot { width:36px; height:32px; padding:0; font-size:16px; line-height:1; text-align:center; }
   .sortable-ghost { opacity:.4; }
+  li[data-ids] { padding-left:6px; border-left:4px solid transparent; }
+  li[data-ids].cor { border-left-color:var(--c); background:color-mix(in srgb, var(--c) 10%, transparent); }
+  .n.abre { cursor:pointer; user-select:none; }
+  ul.sub { flex:1 0 100%; margin:2px 0 0 26px; }
+  li.sub-li { border-top:1px dashed var(--line); padding:5px 0; }
   /* tooltip: aparece ao passar o mouse e ao tocar/focar no botão (celular) */
   [data-tip] { position:relative; }
   [data-tip]::after {
@@ -98,7 +103,7 @@
     <section>
       <h2>Entradas <span id="subEntradas" class="pos"></span></h2>
       <form data-tipo="entradas" class="entrada">
-        <input name="nome" placeholder="Nome (ex: Salário)" required>
+        <input name="nome" list="nomesEntradas" autocomplete="off" placeholder="Nome (ex: Salário)" required>
         <input name="valor" type="number" step="0.01" min="0" placeholder="Valor" required>
         <div class="opcoes">
           <label class="chk"><input type="checkbox" name="fixa"> Fixa (repete todo mês)</label>
@@ -111,7 +116,7 @@
     <section>
       <h2>Saídas <span id="subSaidas" class="neg"></span></h2>
       <form data-tipo="saidas">
-        <input name="nome" placeholder="Nome (ex: Aluguel)" required>
+        <input name="nome" list="nomesSaidas" autocomplete="off" placeholder="Nome (ex: Feira, Mercado)" required>
         <input name="valor" type="number" step="0.01" min="0" placeholder="Valor total" required>
         <input name="parcelas" type="number" step="1" min="2" max="120" placeholder="Parcelas (opcional)">
         <div class="opcoes">
@@ -124,6 +129,8 @@
         </div>
         <span id="dica" class="dica"></span>
       </form>
+      <datalist id="nomesEntradas"></datalist>
+      <datalist id="nomesSaidas"></datalist>
       <div id="porCor" class="porcor"></div>
       <ul id="listaSaidas"></ul>
     </section>
@@ -225,7 +232,27 @@ function render(tipo) {
   const itens = itensAtuais[tipo].filter((i) => !i.removida);
   ul.innerHTML = "";
   if (!itens.length) ul.innerHTML = '<li class="vazio">Nada por aqui ainda.</li>';
-  for (const it of itens) ul.append(it.id === editando ? linhaEdicao(tipo, it) : linha(tipo, it));
+  // lançamentos avulsos com o mesmo nome (ex: Feira 10, Feira 15) viram uma linha só com o total
+  const avulso = (i) => !i.fixa && !i.parcelas;
+  const porChave = new Map();
+  itens.filter(avulso).forEach((i) => {
+    const k = chaveDe(i.nome);
+    porChave.set(k, [...(porChave.get(k) || []), i]);
+  });
+  const emitidos = new Set();
+  for (const it of itens) {
+    const k = chaveDe(it.nome), g = avulso(it) ? porChave.get(k) : null;
+    if (g && g.length > 1) {
+      if (emitidos.has(k)) continue;
+      emitidos.add(k);
+      ul.append(linhaGrupo(tipo, k, g));
+    } else {
+      ul.append(it.id === editando ? linhaEdicao(tipo, it) : linha(tipo, it));
+    }
+  }
+  const dl = $(tipo === "entradas" ? "nomesEntradas" : "nomesSaidas");
+  dl.innerHTML = "";
+  [...new Set(itens.map((i) => i.nome))].forEach((n) => { const o = document.createElement("option"); o.value = n; dl.append(o); });
   // o que foi pago com a reserva não sai do salário: fica fora de "Vou gastar" e da "Sobra"
   const doMes = itens.filter((i) => !i.reserva);
   totais[tipo] = doMes.reduce((s, i) => s + i.valor, 0);
@@ -278,7 +305,8 @@ for (const tipo of TIPOS) {
   const ul = $(tipo === "entradas" ? "listaEntradas" : "listaSaidas");
   Sortable.create(ul, {
     handle: ".handle", animation: 150, filter: ".vazio",
-    onEnd: () => salvarOrdem(tipo, [...ul.querySelectorAll("li[data-id]")].map((l) => l.dataset.id))
+    onEnd: () => salvarOrdem(tipo, [...ul.querySelectorAll(":scope > li[data-id], :scope > li[data-ids]")]
+      .flatMap((l) => (l.dataset.ids || l.dataset.id).split(",")))
       .catch((e) => alert("Erro ao salvar a ordem: " + e.message)),
   });
 }
@@ -289,12 +317,60 @@ function btn(texto, titulo, fn) {
   return b;
 }
 
-function linha(tipo, it) {
+const chaveDe = (nome) => nome.trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+const abertos = new Set();
+
+function alca() {
+  const h = document.createElement("span"); h.className = "handle"; h.textContent = "⠿"; h.dataset.tip = "Arraste para reordenar";
+  return h;
+}
+
+function linhaGrupo(tipo, chave, membros) {
   const li = document.createElement("li");
-  li.dataset.id = it.id;
-  if (tipo === "saidas" && it.cor) { li.classList.add("cor"); li.style.setProperty("--c", CORES[it.cor]); }
-  const handle = document.createElement("span"); handle.className = "handle"; handle.textContent = "⠿"; handle.dataset.tip = "Arraste para reordenar";
-  const nome = document.createElement("span"); nome.className = "n"; nome.textContent = it.nome;
+  li.dataset.ids = membros.map((m) => m.id).join(",");
+  const cor = membros[0].cor;
+  if (tipo === "saidas" && cor) { li.classList.add("cor"); li.style.setProperty("--c", CORES[cor]); }
+  const id = `${tipo}:${chave}`, aberto = abertos.has(id);
+  const nome = document.createElement("span"); nome.className = "n abre";
+  nome.textContent = `${aberto ? "▾" : "▸"} ${membros[0].nome}`;
+  nome.dataset.tip = "Clique para ver o valor de cada vez";
+  nome.onclick = () => { aberto ? abertos.delete(id) : abertos.add(id); render(tipo); };
+  const t = document.createElement("span"); t.className = "tag"; t.textContent = `${membros.length}×`; nome.append(t);
+  if (membros.every((m) => m.reserva)) {
+    const r = document.createElement("span"); r.className = "tag reserva"; r.textContent = "🏦 reserva"; nome.append(r);
+  }
+  const v = document.createElement("span"); v.className = "v";
+  v.textContent = brl(membros.reduce((s, m) => s + m.valor, 0));
+  li.append(alca(), nome, v);
+  if (tipo === "saidas") {
+    const dot = btn(cor ? ROTULO[cor] : "○", "Semáforo: clique para trocar a cor de todos", async () => {
+      const nova = PROXIMA[cor || ""], b = writeBatch(db);
+      membros.forEach((m) => b.update(ref(tipo, m.id), { cor: nova }));
+      await b.commit();
+    });
+    dot.className = "dot";
+    li.append(dot);
+  }
+  li.append(btn("✕", "Remover todos", async () => {
+    if (!confirm(`Remover os ${membros.length} lançamentos de "${membros[0].nome}"?`)) return;
+    const b = writeBatch(db);
+    membros.forEach((m) => b.delete(ref(tipo, m.id)));
+    await b.commit();
+  }));
+  if (aberto) {
+    const sub = document.createElement("ul"); sub.className = "sub";
+    membros.forEach((m) => sub.append(m.id === editando ? linhaEdicao(tipo, m) : linha(tipo, m, true)));
+    li.append(sub);
+  }
+  return li;
+}
+
+function linha(tipo, it, dentroDeGrupo = false) {
+  const li = document.createElement("li");
+  if (dentroDeGrupo) li.className = "sub-li";
+  else li.dataset.id = it.id;
+  if (!dentroDeGrupo && tipo === "saidas" && it.cor) { li.classList.add("cor"); li.style.setProperty("--c", CORES[it.cor]); }
+  const nome = document.createElement("span"); nome.className = "n"; nome.textContent = dentroDeGrupo ? brl(it.valor) : it.nome;
   if (it.reserva) {
     const r = document.createElement("span"); r.className = "tag reserva"; r.textContent = "🏦 reserva";
     r.dataset.tip = "Pago com a reserva: não conta em “Vou gastar” nem na “Sobra”";
@@ -309,8 +385,8 @@ function linha(tipo, it) {
     }
   }
   const v = document.createElement("span"); v.className = "v"; v.textContent = brl(it.valor);
-  li.append(handle, nome, v);
-  if (tipo === "saidas") {
+  if (dentroDeGrupo) li.append(nome); else li.append(alca(), nome, v);
+  if (tipo === "saidas" && !dentroDeGrupo) {
     const dot = btn(it.cor ? ROTULO[it.cor] : "○", "Semáforo: clique para trocar a cor", () => mudarCor(tipo, it));
     dot.className = "dot";
     li.append(dot);
