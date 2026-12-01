@@ -630,12 +630,17 @@ function linhaEdicao(tipo, it) {
     editando = null;
     render(tipo);
     await updateDoc(ref(tipo, it.id), dados);
+    const extra = {};
     if (tipo === "saidas") {
-      const extra = {};
       if (reserva.checked !== !!it.reserva) extra.reserva = reserva.checked;
       if (sel.value !== (it.categoria || "")) extra.categoria = sel.value;
-      if (Object.keys(extra).length) await atualizarCampo(tipo, it, extra);
     }
+    // conta fixa: nome e valor novos valem também para os meses seguintes que já existem
+    if (it.fixa && fixa.checked && it.serie) {
+      if (n !== it.nome) extra.nome = n;
+      if (val !== it.valor) extra.valor = val;
+    }
+    if (Object.keys(extra).length) await atualizarCampo(tipo, it, extra);
   });
   salvar.className = "primary";
   li.append(nome, valor, sel, lbl, lblRes, salvar, btn("Cancelar", "Cancelar", () => { editando = null; render(tipo); }));
