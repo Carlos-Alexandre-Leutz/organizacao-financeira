@@ -97,6 +97,14 @@
   #legenda .nm { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #legenda .pc { font-variant-numeric:tabular-nums; font-weight:600; }
   #legenda .vl { color:var(--muted); font-variant-numeric:tabular-nums; font-size:12px; min-width:76px; text-align:right; }
+  /* lista de desejos (abaixo do gráfico) */
+  .grafico .card + .card { margin-top:16px; }
+  .grafico h2.desejos { display:flex; justify-content:space-between; }
+  form.desejo { grid-template-columns:minmax(0,1fr) 100px auto; }
+  #listaDesejos li { flex-wrap:nowrap; }
+  #listaDesejos li.edicao { flex-wrap:wrap; }
+  #listaDesejos .n { min-width:0; overflow-wrap:anywhere; }
+  #listaDesejos .quando { display:block; color:var(--muted); font-size:12px; }
   @media (min-width:1380px) {
     .grafico { position:fixed; top:16px; left:calc(50% + 384px); width:300px; max-width:none; margin:0; padding:0; max-height:calc(100vh - 32px); overflow:auto; }
   }
@@ -173,6 +181,15 @@
     <h2>Gastos do mês por categoria</h2>
     <div id="pizza"></div>
     <ul id="legenda"></ul>
+  </div>
+  <div class="card">
+    <h2 class="desejos">Lista de desejos <span id="totalDesejos"></span></h2>
+    <form id="formDesejo" class="desejo">
+      <input name="nome" autocomplete="off" placeholder="O que você quer?" required>
+      <input name="valor" type="number" step="0.01" min="0" placeholder="Preço" required>
+      <button class="primary">+</button>
+    </form>
+    <ul id="listaDesejos"></ul>
   </div>
 </aside>
 
@@ -262,8 +279,76 @@ function escutar() {
       render(tipo);
     }, (e) => alert("Erro ao ler dados: " + e.message)));
   }
+  unsubs.push(onSnapshot(col("desejos"), (snap) => {
+    desejos = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => ordemDe(a) - ordemDe(b));
+    renderDesejos();
+  }, (e) => console.error("Erro ao ler desejos", e)));
   gerarFixas(mes).catch((e) => console.error("Erro ao gerar contas fixas", e));
 }
+
+/* ---------- lista de desejos (não depende do mês) ---------- */
+
+let desejos = [], editandoDesejo = null;
+
+function renderDesejos() {
+  const ul = $("listaDesejos");
+  ul.innerHTML = "";
+  $("totalDesejos").textContent = desejos.length ? brl(desejos.reduce((s, d) => s + d.valor, 0)) : "";
+  if (!desejos.length) { ul.innerHTML = '<li class="vazio">Nenhum desejo ainda.</li>'; return; }
+  for (const d of desejos) ul.append(d.id === editandoDesejo ? linhaDesejoEdicao(d) : linhaDesejo(d));
+}
+
+function linhaDesejo(d) {
+  const li = document.createElement("li");
+  li.dataset.id = d.id;
+  const nome = document.createElement("span"); nome.className = "n"; nome.textContent = d.nome;
+  const q = document.createElement("span"); q.className = "quando";
+  q.textContent = d.adicionadoEm ? `adicionado em ${new Date(d.adicionadoEm).toLocaleDateString("pt-BR")}` : "";
+  nome.append(q);
+  const v = document.createElement("span"); v.className = "v"; v.textContent = brl(d.valor);
+  li.append(alca(), nome, v,
+    btn("✎", "Editar", () => { editandoDesejo = d.id; renderDesejos(); }),
+    btn("✕", "Remover", async () => {
+      if (confirm(`Remover "${d.nome}" da lista de desejos?`)) await deleteDoc(ref("desejos", d.id));
+    }));
+  return li;
+}
+
+function linhaDesejoEdicao(d) {
+  const li = document.createElement("li"); li.className = "edicao";
+  li.dataset.id = d.id;
+  const nome = document.createElement("input"); nome.type = "text"; nome.className = "en"; nome.value = d.nome;
+  const valor = document.createElement("input"); valor.type = "number"; valor.className = "ev";
+  valor.step = "0.01"; valor.min = "0"; valor.value = d.valor;
+  const salvar = btn("Salvar", "Salvar", async () => {
+    const n = nome.value.trim(), val = parseFloat(valor.value);
+    if (!n || !(val >= 0)) return;
+    editandoDesejo = null; renderDesejos();
+    await updateDoc(ref("desejos", d.id), { nome: n, valor: val });
+  });
+  salvar.className = "primary";
+  li.append(nome, valor, salvar, btn("Cancelar", "Cancelar", () => { editandoDesejo = null; renderDesejos(); }));
+  return li;
+}
+
+Sortable.create($("listaDesejos"), {
+  handle: ".handle", animation: 150, filter: ".vazio",
+  onEnd: async () => {
+    try {
+      const b = writeBatch(db);
+      [...$("listaDesejos").querySelectorAll(":scope > li[data-id]")].forEach((l, i) => b.update(ref("desejos", l.dataset.id), { ordem: i }));
+      await b.commit();
+    } catch (e) { alert("Erro ao salvar a ordem: " + e.message); }
+  },
+});
+
+$("formDesejo").onsubmit = async (e) => {
+  e.preventDefault();
+  const f = e.target, nome = f.nome.value.trim(), valor = parseFloat(f.valor.value);
+  if (!nome || !(valor >= 0)) return;
+  await setDoc(doc(col("desejos")), { nome, valor, adicionadoEm: Date.now(), ordem: Date.now() });
+  f.reset(); f.nome.focus();
+};
 
 // Copia para o mês aberto as contas fixas do último mês anterior em que apareceram.
 // O id da cópia é fixo (serie_mes), então rodar de novo não duplica.
@@ -739,7 +824,7 @@ function mostrarCor() {
 $("reservaBtn").onclick = () => { formSaidas.reserva.value = formSaidas.reserva.value === "1" ? "" : "1"; mostrarCor(); };
 $("corBtn").onclick = () => { formSaidas.cor.value = PROXIMA[formSaidas.cor.value]; mostrarCor(); };
 
-document.querySelectorAll("form").forEach((f) => {
+document.querySelectorAll("form[data-tipo]").forEach((f) => {
   f.onsubmit = async (e) => {
     e.preventDefault();
     const nome = f.nome.value.trim();
