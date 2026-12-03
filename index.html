@@ -219,7 +219,7 @@ const valorDe = (tipo, n) => (tipo === "entradas" && ocultarEntradas ? "R$ •�
 function mostrarOlho() {
   const b = $("olho");
   b.textContent = ocultarEntradas ? "🙈" : "👁️";
-  b.dataset.tip = ocultarEntradas ? "Mostrar os valores das entradas" : "Esconder os valores das entradas";
+  b.dataset.tip = ocultarEntradas ? "Mostrar entradas, quanto vou gastar e quanto sobra" : "Esconder entradas, quanto vou gastar e quanto sobra";
   b.setAttribute("aria-label", b.dataset.tip);
 }
 $("olho").onclick = () => { ocultarEntradas = !ocultarEntradas; mostrarOlho(); render("entradas"); };
@@ -805,8 +805,8 @@ async function remover(tipo, it) {
 function atualizarResumo() {
   const sobra = totais.entradas - totais.saidas;
   $("tEntradas").textContent = $("subEntradas").textContent = valorDe("entradas", totais.entradas);
-  $("tSaidas").textContent = $("subSaidas").textContent = brl(totais.saidas);
-  $("tSobra").textContent = brl(sobra);
+  $("tSaidas").textContent = $("subSaidas").textContent = valorDe("entradas", totais.saidas);
+  $("tSobra").textContent = valorDe("entradas", sobra);
   $("tSobra").className = sobra >= 0 ? "pos" : "neg";
 }
 
