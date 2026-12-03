@@ -39,6 +39,7 @@
   .opcoes select { flex:0 1 150px; }
   .chk { display:flex; align-items:center; gap:6px; color:var(--muted); font-size:14px; white-space:nowrap; }
   .chk input { padding:0; }
+  .olho { padding:0 6px; margin-left:4px; font-size:14px; line-height:22px; }
   .tgl { opacity:.35; } .tgl.on { opacity:1; }
   .dica { grid-column:1 / -1; height:18px; line-height:18px; font-size:13px; color:var(--muted); }
 
@@ -139,7 +140,7 @@
     </div>
 
     <section>
-      <h2>Entradas <span id="subEntradas" class="pos"></span></h2>
+      <h2><span>Entradas <button type="button" id="olho" class="olho"></button></span> <span id="subEntradas" class="pos"></span></h2>
       <form data-tipo="entradas" class="entrada">
         <input name="nome" list="nomesEntradas" autocomplete="off" placeholder="Nome (ex: Salário)" required>
         <input name="valor" type="number" step="0.01" min="0" placeholder="Valor" required>
@@ -212,6 +213,17 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 const $ = (id) => document.getElementById(id);
 const brl = (n) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+// o olhinho esconde os valores das entradas; começa fechado
+let ocultarEntradas = true;
+const valorDe = (tipo, n) => (tipo === "entradas" && ocultarEntradas ? "R$ ••••" : brl(n));
+function mostrarOlho() {
+  const b = $("olho");
+  b.textContent = ocultarEntradas ? "🙈" : "👁️";
+  b.dataset.tip = ocultarEntradas ? "Mostrar os valores das entradas" : "Esconder os valores das entradas";
+  b.setAttribute("aria-label", b.dataset.tip);
+}
+$("olho").onclick = () => { ocultarEntradas = !ocultarEntradas; mostrarOlho(); render("entradas"); };
+mostrarOlho();
 const TIPOS = ["entradas", "saidas"];
 
 let user = null, unsubs = [], editando = null;
@@ -633,7 +645,7 @@ function linhaGrupo(tipo, chave, membros) {
     const r = document.createElement("span"); r.className = "tag reserva"; r.textContent = "🏦 reserva"; nome.append(r);
   }
   const v = document.createElement("span"); v.className = "v";
-  v.textContent = brl(membros.reduce((s, m) => s + m.valor, 0));
+  v.textContent = valorDe(tipo, membros.reduce((s, m) => s + m.valor, 0));
   li.append(alca(), nome, v);
   if (tipo === "saidas") {
     const dot = btn(cor ? ROTULO[cor] : "○", "Semáforo: clique para trocar a cor de todos", async () => {
@@ -663,7 +675,7 @@ function linha(tipo, it, dentroDeGrupo = false) {
   if (dentroDeGrupo) li.className = "sub-li";
   else li.dataset.id = it.id;
   if (!dentroDeGrupo && tipo === "saidas" && it.cor) { li.classList.add("cor"); li.style.setProperty("--c", CORES[it.cor]); }
-  const nome = document.createElement("span"); nome.className = "n"; nome.textContent = dentroDeGrupo ? brl(it.valor) : it.nome;
+  const nome = document.createElement("span"); nome.className = "n"; nome.textContent = dentroDeGrupo ? valorDe(tipo, it.valor) : it.nome;
   if (it.reserva) {
     const r = document.createElement("span"); r.className = "tag reserva"; r.textContent = "🏦 reserva";
     r.dataset.tip = "Pago com a reserva: não conta em “Vou gastar” nem na “Sobra”";
@@ -677,7 +689,7 @@ function linha(tipo, it, dentroDeGrupo = false) {
       const s = document.createElement("span"); s.className = "sub"; s.textContent = `de ${brl(it.total)}`; nome.append(s);
     }
   }
-  const v = document.createElement("span"); v.className = "v"; v.textContent = brl(it.valor);
+  const v = document.createElement("span"); v.className = "v"; v.textContent = valorDe(tipo, it.valor);
   if (dentroDeGrupo) li.append(nome); else li.append(alca(), nome, v);
   if (tipo === "saidas" && !dentroDeGrupo) {
     const dot = btn(it.cor ? ROTULO[it.cor] : "○", "Semáforo: clique para trocar a cor", () => mudarCor(tipo, it));
@@ -792,7 +804,7 @@ async function remover(tipo, it) {
 
 function atualizarResumo() {
   const sobra = totais.entradas - totais.saidas;
-  $("tEntradas").textContent = $("subEntradas").textContent = brl(totais.entradas);
+  $("tEntradas").textContent = $("subEntradas").textContent = valorDe("entradas", totais.entradas);
   $("tSaidas").textContent = $("subSaidas").textContent = brl(totais.saidas);
   $("tSobra").textContent = brl(sobra);
   $("tSobra").className = sobra >= 0 ? "pos" : "neg";
