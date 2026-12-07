@@ -70,15 +70,6 @@
   .bloco-h .sw { width:12px; height:12px; border-radius:3px; flex:none; }
   .bloco-h .bt { margin-left:auto; color:var(--muted); font-variant-numeric:tabular-nums; }
   .bloco ul { margin-top:4px; min-height:8px; }
-  .bloco-h button { padding:1px 8px; font-size:12px; }
-  .bloco-h button[data-tip]::after { left:auto; right:0; }
-  .bt[data-tip] { cursor:pointer; }
-  .barra { height:6px; background:var(--line); border-radius:99px; overflow:hidden; margin:5px 0 2px; }
-  .barra i { display:block; height:100%; background:var(--green); }
-  .barra.estourou i { background:var(--red); }
-  .meta { font-size:12px; color:var(--muted); }
-  .meta.estourou { color:var(--red); }
-  form.limite { grid-template-columns:minmax(0,1fr) 140px auto; margin-bottom:6px; }
 
   /* tooltip: aparece ao passar o mouse e ao tocar/focar no botão (celular) */
   [data-tip] { position:relative; }
@@ -122,8 +113,6 @@
     .resumo{grid-template-columns:1fr;}
     form, form.entrada { grid-template-columns:1fr 1fr; }
     form input[name=nome] { grid-column:1 / -1; }
-    form.limite { grid-template-columns:1fr 1fr; }
-    form.limite select { grid-column:1 / -1; }
     .opcoes { flex-wrap:wrap; }
   }
 </style>
@@ -182,13 +171,6 @@
       </form>
       <datalist id="nomesEntradas"></datalist>
       <datalist id="nomesSaidas"></datalist>
-      <div class="porcor">🎯 Planeje o mês: escolha a categoria e o limite (0 remove)</div>
-      <form id="formLimite" class="limite">
-        <select name="cat" id="limCat" title="Categoria"></select>
-        <input name="valor" type="number" step="0.01" min="0" placeholder="Limite do mês" required>
-        <button class="primary">Planejar</button>
-      </form>
-      <div id="plano" class="porcor"></div>
       <div id="porCor" class="porcor"></div>
       <div id="listaSaidas"></div>
     </section>
@@ -300,14 +282,8 @@ function escutar() {
     const lista = snap.exists() && Array.isArray(snap.data().categorias) ? snap.data().categorias : CAT_PADRAO;
     categorias = [...lista];
     preencherSeletor($("formSaidasCat"), $("formSaidasCat").value, true);
-    preencherLimCat();
     render("saidas");
   }, (e) => console.error("Erro ao ler categorias", e)));
-  unsubs.push(onSnapshot(col("orcamentos"), (snap) => {
-    orcs = {};
-    snap.docs.forEach((d) => { orcs[d.id] = d.data().limites || {}; });
-    render("saidas");
-  }, (e) => console.error("Erro ao ler limites", e)));
   for (const tipo of TIPOS) {
     unsubs.push(onSnapshot(query(col(tipo), where("mes", "==", mes)), (snap) => {
       itensAtuais[tipo] = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
@@ -320,56 +296,6 @@ function escutar() {
     renderDesejos();
   }, (e) => console.error("Erro ao ler desejos", e)));
   gerarFixas(mes).catch((e) => console.error("Erro ao gerar contas fixas", e));
-}
-
-/* ---------- limites por categoria (planejamento do mês) ---------- */
-
-// orcs: mês -> { categoria: limite }. Mês sem limites próprios usa os do último mês anterior que tenha.
-let orcs = {};
-function limitesDoMes(mes) {
-  if (orcs[mes]) return orcs[mes];
-  const ant = Object.keys(orcs).filter((m) => m < mes).sort().pop();
-  return ant ? orcs[ant] : {};
-}
-
-function preencherLimCat() {
-  const s = $("limCat"), atual = s.value;
-  s.innerHTML = "";
-  categorias.forEach((n) => { const o = document.createElement("option"); o.value = o.textContent = n; s.append(o); });
-  if (categorias.includes(atual)) s.value = atual;
-}
-
-$("formLimite").onsubmit = async (e) => {
-  e.preventDefault();
-  const f = e.target, cat = f.cat.value, v = parseFloat(f.valor.value), mes = $("mes").value;
-  if (!cat || !(v >= 0)) return;
-  const novo = { ...limitesDoMes(mes) };
-  if (v > 0) novo[cat] = v; else delete novo[cat];
-  await setDoc(ref("orcamentos", mes), { limites: novo });
-  f.valor.value = "";
-};
-
-// "já gastei X": cria uma saída avulsa na categoria (vira uma linha agrupada, como Feira 10 + 15)
-async function gastei(cat) {
-  const s = prompt(`Quanto você gastou em ${cat}?`);
-  if (s === null) return;
-  const v = parseFloat(s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : s);
-  if (!(v > 0)) { alert("Valor inválido"); return; }
-  await setDoc(doc(col("saidas")), {
-    nome: cat, valor: v, mes: $("mes").value, fixa: false, criadoEm: serverTimestamp(),
-    ordem: Date.now(), cor: "", reserva: false, categoria: cat,
-  });
-}
-
-function atualizarPlano() {
-  const lims = limitesDoMes($("mes").value), cs = Object.keys(lims).filter((c) => lims[c] > 0), el = $("plano");
-  if (!cs.length) { el.textContent = ""; return; }
-  const gasto = {};
-  itensAtuais.saidas.filter((i) => !i.removida && !i.reserva).forEach((i) => { const c = i.categoria || ""; gasto[c] = (gasto[c] || 0) + i.valor; });
-  let plan = 0, falta = 0;
-  for (const c of cs) { plan += Math.max(lims[c], gasto[c] || 0); falta += Math.max(lims[c] - (gasto[c] || 0), 0); }
-  for (const [c, v] of Object.entries(gasto)) if (!cs.includes(c)) plan += v;
-  el.textContent = `Ainda reservado nos limites: ${brl(falta)} · Sobra depois do planejado: ${valorDe("entradas", totais.entradas - plan)}`;
 }
 
 /* ---------- lista de desejos (não depende do mês) ---------- */
@@ -569,17 +495,11 @@ function render(tipo) {
 function renderSaidas(itens, doMes) {
   const cont = $("listaSaidas");
   cont.innerHTML = "";
-  const lims = limitesDoMes($("mes").value);
-  const comLimite = Object.keys(lims).filter((c) => lims[c] > 0);
-  if (!itens.length && !comLimite.length) cont.innerHTML = '<p class="vazio">Nada por aqui ainda.</p>';
+  if (!itens.length) cont.innerHTML = '<p class="vazio">Nada por aqui ainda.</p>';
 
-  // um bloco por categoria (na ordem da lista; as com limite aparecem mesmo sem gasto), mais categorias antigas e "sem categoria" no fim
+  // um bloco por categoria (na ordem da lista), mais categorias antigas e "sem categoria" no fim
   const usadas = [...new Set(itens.map((i) => i.categoria || ""))];
-  const ordem = [
-    ...categorias.filter((c) => usadas.includes(c) || comLimite.includes(c)),
-    ...usadas.filter((c) => c && !categorias.includes(c)),
-    ...comLimite.filter((c) => !categorias.includes(c) && !usadas.includes(c)),
-  ];
+  const ordem = [...categorias.filter((c) => usadas.includes(c)), ...usadas.filter((c) => c && !categorias.includes(c))];
   if (usadas.includes("")) ordem.push("");
   for (const cat of ordem) {
     const doBloco = itens.filter((i) => (i.categoria || "") === cat);
@@ -589,30 +509,12 @@ function renderSaidas(itens, doMes) {
     const sw = document.createElement("span"); sw.className = "sw"; sw.style.background = corCategoria(cat);
     const nome = document.createElement("strong"); nome.textContent = rotuloCategoria(cat);
     const bt = document.createElement("span"); bt.className = "bt";
-    const lim = cat ? lims[cat] || 0 : 0;
-    let meta = null;
-    if (lim > 0) {
-      bt.textContent = `${brl(soma)} de ${brl(lim)}`;
-      bt.dataset.tip = "Clique para mudar o limite";
-      bt.onclick = () => { $("limCat").value = cat; const f = $("formLimite"); f.valor.value = lim; f.valor.focus(); };
-      const estourou = soma > lim;
-      meta = document.createElement("div");
-      const barra = document.createElement("div"); barra.className = "barra" + (estourou ? " estourou" : "");
-      const i = document.createElement("i"); i.style.width = `${Math.min(soma / lim, 1) * 100}%`; barra.append(i);
-      const txt = document.createElement("div"); txt.className = "meta" + (estourou ? " estourou" : "");
-      txt.textContent = estourou ? `Estourou ${brl(soma - lim)}` : `Ainda pode gastar ${brl(lim - soma)}`;
-      meta.append(barra, txt);
-    } else {
-      bt.textContent = totais.saidas > 0 ? `${brl(soma)} · ${pct(soma / totais.saidas)}` : brl(soma);
-    }
+    bt.textContent = totais.saidas > 0 ? `${brl(soma)} · ${pct(soma / totais.saidas)}` : brl(soma);
     h.append(sw, nome, bt);
-    if (cat) h.append(btn("+ gasto", `Registrar quanto você gastou em ${cat}`, () => gastei(cat)));
     const ul = document.createElement("ul"); ul.dataset.cat = cat;
     emitirItens("saidas", doBloco, ul);
     criarSortable("saidas", ul);
-    bloco.append(h);
-    if (meta) bloco.append(meta);
-    bloco.append(ul);
+    bloco.append(h, ul);
     cont.append(bloco);
   }
 
@@ -906,7 +808,6 @@ function atualizarResumo() {
   $("tSaidas").textContent = $("subSaidas").textContent = valorDe("entradas", totais.saidas);
   $("tSobra").textContent = valorDe("entradas", sobra);
   $("tSobra").className = sobra >= 0 ? "pos" : "neg";
-  atualizarPlano();
 }
 
 /* ---------- formulários ---------- */
@@ -915,7 +816,6 @@ const formSaidas = document.querySelector('form[data-tipo="saidas"]');
 formSaidas.elements.categoria.id = "formSaidasCat";
 preencherSeletor($("formSaidasCat"), "", true);
 ligarNovaCategoria($("formSaidasCat"));
-preencherLimCat();
 
 function atualizarDica() {
   const v = parseFloat(formSaidas.valor.value), n = parseInt(formSaidas.parcelas.value);
