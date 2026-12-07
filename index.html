@@ -147,11 +147,11 @@
 
     <div class="resumo">
       <div class="box"><small>Recebo</small><strong id="tEntradas" class="pos">R$ 0,00</strong></div>
-      <div class="box"><small>Gasto previsto</small><strong id="tSaidas" class="neg">R$ 0,00</strong></div>
-      <div class="box"><small>Sobra prevista</small><strong id="tSobra">R$ 0,00</strong></div>
-      <div class="box"><small>Gasto real</small><strong id="tReal" class="neg">R$ 0,00</strong></div>
-      <div class="box"><small>Sobra real</small><strong id="tSobraReal">R$ 0,00</strong></div>
-      <div class="box"><small>Falta gastar</small><strong id="tFalta">R$ 0,00</strong></div>
+      <div class="box"><small id="lSaidas">Gasto previsto</small><strong id="tSaidas" class="neg">R$ 0,00</strong></div>
+      <div class="box"><small id="lSobra">Sobra prevista</small><strong id="tSobra">R$ 0,00</strong></div>
+      <div class="box so-novo"><small>Gasto real</small><strong id="tReal" class="neg">R$ 0,00</strong></div>
+      <div class="box so-novo"><small>Sobra real</small><strong id="tSobraReal">R$ 0,00</strong></div>
+      <div class="box so-novo"><small>Falta gastar</small><strong id="tFalta">R$ 0,00</strong></div>
     </div>
 
     <section>
@@ -194,7 +194,7 @@
 
 <aside id="grafico" class="grafico hidden">
   <div class="card">
-    <h2>Gasto real do mês por categoria</h2>
+    <h2 id="tituloPizza">Gasto real do mês por categoria</h2>
     <div id="pizza"></div>
     <ul id="legenda"></ul>
   </div>
@@ -246,7 +246,13 @@ const totais = { entradas: 0, saidas: 0, real: 0, falta: 0 };
 
 // previsto = valor do item. Real: contas fixas/parceladas só depois de marcadas "pago"; as demais = soma dos gastos lançados.
 const somaGastos = (i) => (i.gastos || []).reduce((s, g) => s + g.valor, 0);
-const realDe = (i) => (i.fixa || i.parcelas ? (i.pago ? i.valor : 0) : somaGastos(i));
+// Meses antes de MES_NOVO seguem o jeito antigo (tudo que está lançado conta como gasto). Previsto x real vale a partir dele.
+const MES_NOVO = "2026-12";
+const mesNovo = () => $("mes").value >= MES_NOVO;
+const novo = (i) => i.mes >= MES_NOVO;
+// fixa pode ser trocada para "controlar por gastos" (porGastos); parcela segue por "pago"; avulsa sempre tem gastos
+const porGastos = (i) => !!i.porGastos || (!i.fixa && !i.parcelas);
+const realDe = (i) => (!novo(i) ? i.valor : porGastos(i) ? somaGastos(i) : (i.pago ? i.valor : 0));
 const parseValor = (s) => parseFloat(s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : s);
 const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 let lancando = null; // id do item que está com o formulário de gasto aberto
@@ -404,6 +410,7 @@ async function gerarFixas(mes) {
       await setDoc(ref(tipo, `${s}_${mes}`), {
         nome: x.nome, valor: x.valor, mes, fixa: true, serie: s, criadoEm: serverTimestamp(),
         ordem: x.ordem ?? Date.now(), cor: x.cor || "", reserva: !!x.reserva, categoria: x.categoria || "",
+        porGastos: !!x.porGastos,
       });
     }
   }
@@ -472,8 +479,8 @@ function criarSortable(tipo, ul) {
 
 // lançamentos avulsos com o mesmo nome (ex: Feira 10, Feira 15) viram uma linha só com o total
 function emitirItens(tipo, itens, ul) {
-  // só as entradas se agrupam por nome; nas saídas cada item guarda os próprios gastos
-  const avulso = (i) => tipo === "entradas" && !i.fixa && !i.parcelas;
+  // saídas de meses novos guardam os próprios gastos; as de meses antigos ainda se agrupam por nome
+  const avulso = (i) => (tipo === "entradas" || !novo(i)) && !i.fixa && !i.parcelas;
   const porChave = new Map();
   itens.filter(avulso).forEach((i) => {
     const k = chaveDe(i.nome);
@@ -536,9 +543,13 @@ function renderSaidas(itens, doMes) {
     const sw = document.createElement("span"); sw.className = "sw"; sw.style.background = corCategoria(cat);
     const nome = document.createElement("strong"); nome.textContent = rotuloCategoria(cat);
     const bt = document.createElement("span"); bt.className = "bt";
-    const real = doBloco.filter((i) => !i.reserva).reduce((s, i) => s + realDe(i), 0);
-    bt.textContent = `${brl(real)} de ${brl(soma)}`;
-    bt.dataset.tip = "Gasto real de previsto nesta categoria";
+    if (mesNovo()) {
+      const real = doBloco.filter((i) => !i.reserva).reduce((s, i) => s + realDe(i), 0);
+      bt.textContent = `${brl(real)} de ${brl(soma)}`;
+      bt.dataset.tip = "Gasto real de previsto nesta categoria";
+    } else {
+      bt.textContent = totais.saidas > 0 ? `${brl(soma)} · ${pct(soma / totais.saidas)}` : brl(soma);
+    }
     h.append(sw, nome, bt);
     const ul = document.createElement("ul"); ul.dataset.cat = cat;
     emitirItens("saidas", doBloco, ul);
@@ -567,6 +578,7 @@ function atualizarGrafico() {
     por.set(c, (por.get(c) || 0) + realDe(i));
   });
   const total = [...por.values()].reduce((a, b) => a + b, 0);
+  $("tituloPizza").textContent = mesNovo() ? "Gasto real do mês por categoria" : "Gastos do mês por categoria";
   const alvo = $("pizza"), leg = $("legenda");
   alvo.innerHTML = ""; leg.innerHTML = "";
   if (!(total > 0)) { alvo.innerHTML = '<p class="vazio">Nada gasto ainda neste mês.</p>'; return; }
@@ -725,7 +737,7 @@ function linha(tipo, it, dentroDeGrupo = false) {
     dot.className = "dot";
     li.append(dot);
   }
-  if (tipo === "saidas" && !dentroDeGrupo && (it.fixa || it.parcelas)) {
+  if (tipo === "saidas" && !dentroDeGrupo && novo(it) && !porGastos(it)) {
     const lp = document.createElement("label"); lp.className = "chk";
     lp.dataset.tip = "Marque quando já pagou: só então entra no gasto real";
     const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!it.pago;
@@ -736,7 +748,7 @@ function linha(tipo, it, dentroDeGrupo = false) {
   li.append(
     btn("✎", "Editar", () => { editando = it.id; render(tipo); }),
     btn("✕", "Remover", () => remover(tipo, it)));
-  if (tipo === "saidas" && !dentroDeGrupo && !it.fixa && !it.parcelas) detalheGastos(li, it);
+  if (tipo === "saidas" && !dentroDeGrupo && novo(it) && porGastos(it)) detalheGastos(li, it);
   return li;
 }
 
@@ -857,7 +869,16 @@ function linhaEdicao(tipo, it) {
     if (Object.keys(extra).length) await atualizarCampo(tipo, it, extra);
   });
   salvar.className = "primary";
-  li.append(nome, valor, sel, lbl, lblRes, salvar, btn("Cancelar", "Cancelar", () => { editando = null; render(tipo); }));
+  li.append(nome, valor, sel, lbl, lblRes);
+  // conta fixa (meses novos): troca "pago" por lançar gastos que descontam do valor, e vice-versa
+  if (tipo === "saidas" && it.fixa && !it.parcelas && novo(it)) {
+    const ctrl = btn(it.porGastos ? "✓ Voltar a marcar pago" : "🧾 Controlar por gastos",
+      it.porGastos ? "Volta a usar a caixa “pago” nesta conta e nos meses seguintes"
+        : "Em vez de “pago”, você lança quanto gastou (ex.: R$ 17,90) e vai descontando deste valor, neste mês e nos seguintes",
+      async () => { editando = null; render(tipo); await atualizarCampo(tipo, it, { porGastos: !it.porGastos }); });
+    li.append(ctrl);
+  }
+  li.append(salvar, btn("Cancelar", "Cancelar", () => { editando = null; render(tipo); }));
   return li;
 }
 
@@ -916,6 +937,11 @@ function atualizarResumo() {
   $("tSaidas").textContent = $("subSaidas").textContent = valorDe("entradas", totais.saidas);
   $("tSobra").textContent = valorDe("entradas", sobra);
   $("tSobra").className = sobra >= 0 ? "pos" : "neg";
+  // meses antigos: só "Vou gastar" e "Sobra", como antes
+  const n = mesNovo();
+  $("lSaidas").textContent = n ? "Gasto previsto" : "Vou gastar";
+  $("lSobra").textContent = n ? "Sobra prevista" : "Sobra";
+  document.querySelectorAll(".so-novo").forEach((b) => b.classList.toggle("hidden", !n));
   const sobraReal = totais.entradas - totais.real;
   $("tReal").textContent = valorDe("entradas", totais.real);
   $("tSobraReal").textContent = valorDe("entradas", sobraReal);
