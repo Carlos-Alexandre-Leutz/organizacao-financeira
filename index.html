@@ -71,6 +71,18 @@
   .bloco-h .bt { margin-left:auto; color:var(--muted); font-variant-numeric:tabular-nums; }
   .bloco ul { margin-top:4px; min-height:8px; }
 
+  /* item com valor previsto e gastos lançados dentro dele */
+  .det { flex:1 0 calc(100% - 26px); margin-left:26px; }
+  .barra { height:6px; background:var(--line); border-radius:99px; overflow:hidden; }
+  .barra i { display:block; height:100%; background:var(--green); }
+  .barra.estourou i { background:var(--red); }
+  .metal { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:4px; }
+  .meta { font-size:12px; color:var(--muted); }
+  .meta.estourou { color:var(--red); }
+  .meta.abre { cursor:pointer; user-select:none; }
+  .gform { flex:1 0 calc(100% - 26px); margin-left:26px; display:flex; gap:6px; flex-wrap:wrap; }
+  .gform input[type=text] { flex:2 1 120px; } .gform input[type=number] { flex:1 1 80px; }
+
   /* tooltip: aparece ao passar o mouse e ao tocar/focar no botão (celular) */
   [data-tip] { position:relative; }
   [data-tip]::after {
@@ -80,7 +92,7 @@
     padding:6px 9px; border-radius:6px; pointer-events:none; opacity:0; visibility:hidden; transition:opacity .12s;
   }
   [data-tip]:hover::after, [data-tip]:focus-visible::after, button[data-tip]:focus::after { opacity:1; visibility:visible; }
-  li button[data-tip]:nth-last-child(-n+2)::after { left:auto; right:0; }
+  li button[data-tip]::after { left:auto; right:0; }
 
   dialog { border:1px solid var(--line); border-radius:12px; background:var(--card); color:var(--text); max-width:360px; padding:18px; }
   dialog p { margin:0 0 14px; }
@@ -110,7 +122,7 @@
     .grafico { position:fixed; top:16px; left:calc(50% + 384px); width:300px; max-width:none; margin:0; padding:0; max-height:calc(100vh - 32px); overflow:auto; }
   }
   @media (max-width:480px){
-    .resumo{grid-template-columns:1fr;}
+    .resumo{grid-template-columns:1fr 1fr;}
     form, form.entrada { grid-template-columns:1fr 1fr; }
     form input[name=nome] { grid-column:1 / -1; }
     .opcoes { flex-wrap:wrap; }
@@ -135,8 +147,11 @@
 
     <div class="resumo">
       <div class="box"><small>Recebo</small><strong id="tEntradas" class="pos">R$ 0,00</strong></div>
-      <div class="box"><small>Vou gastar</small><strong id="tSaidas" class="neg">R$ 0,00</strong></div>
-      <div class="box"><small>Sobra</small><strong id="tSobra">R$ 0,00</strong></div>
+      <div class="box"><small>Gasto previsto</small><strong id="tSaidas" class="neg">R$ 0,00</strong></div>
+      <div class="box"><small>Sobra prevista</small><strong id="tSobra">R$ 0,00</strong></div>
+      <div class="box"><small>Gasto real</small><strong id="tReal" class="neg">R$ 0,00</strong></div>
+      <div class="box"><small>Sobra real</small><strong id="tSobraReal">R$ 0,00</strong></div>
+      <div class="box"><small>Falta gastar</small><strong id="tFalta">R$ 0,00</strong></div>
     </div>
 
     <section>
@@ -156,7 +171,7 @@
       <h2>Saídas <span id="subSaidas" class="neg"></span></h2>
       <form data-tipo="saidas">
         <input name="nome" list="nomesSaidas" autocomplete="off" placeholder="Nome (ex: Feira)" required>
-        <input name="valor" type="number" step="0.01" min="0" placeholder="Valor total" required>
+        <input name="valor" type="number" step="0.01" min="0" placeholder="Valor previsto" required>
         <input name="parcelas" type="number" step="1" min="2" max="120" placeholder="Nº parcelas">
         <div class="opcoes">
           <input type="hidden" name="cor" value="">
@@ -179,7 +194,7 @@
 
 <aside id="grafico" class="grafico hidden">
   <div class="card">
-    <h2>Gastos do mês por categoria</h2>
+    <h2>Gasto real do mês por categoria</h2>
     <div id="pizza"></div>
     <ul id="legenda"></ul>
   </div>
@@ -227,7 +242,14 @@ mostrarOlho();
 const TIPOS = ["entradas", "saidas"];
 
 let user = null, unsubs = [], editando = null;
-const totais = { entradas: 0, saidas: 0 };
+const totais = { entradas: 0, saidas: 0, real: 0, falta: 0 };
+
+// previsto = valor do item. Real: contas fixas/parceladas só depois de marcadas "pago"; as demais = soma dos gastos lançados.
+const somaGastos = (i) => (i.gastos || []).reduce((s, g) => s + g.valor, 0);
+const realDe = (i) => (i.fixa || i.parcelas ? (i.pago ? i.valor : 0) : somaGastos(i));
+const parseValor = (s) => parseFloat(s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : s);
+const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+let lancando = null; // id do item que está com o formulário de gasto aberto
 const itensAtuais = { entradas: [], saidas: [] };
 
 const CAT_PADRAO = ["Mercado", "Passeio", "Transporte", "Saúde", "Contas da casa", "Outros"];
@@ -450,7 +472,8 @@ function criarSortable(tipo, ul) {
 
 // lançamentos avulsos com o mesmo nome (ex: Feira 10, Feira 15) viram uma linha só com o total
 function emitirItens(tipo, itens, ul) {
-  const avulso = (i) => !i.fixa && !i.parcelas;
+  // só as entradas se agrupam por nome; nas saídas cada item guarda os próprios gastos
+  const avulso = (i) => tipo === "entradas" && !i.fixa && !i.parcelas;
   const porChave = new Map();
   itens.filter(avulso).forEach((i) => {
     const k = chaveDe(i.nome);
@@ -474,6 +497,10 @@ function render(tipo) {
   // o que foi pago com a reserva não sai do salário: fica fora de "Vou gastar" e da "Sobra"
   const doMes = itens.filter((i) => !i.reserva);
   totais[tipo] = doMes.reduce((s, i) => s + i.valor, 0);
+  if (tipo === "saidas") {
+    totais.real = doMes.reduce((s, i) => s + realDe(i), 0);
+    totais.falta = doMes.reduce((s, i) => s + Math.max(i.valor - realDe(i), 0), 0);
+  }
 
   if (tipo === "entradas") {
     const ul = $("listaEntradas");
@@ -509,7 +536,9 @@ function renderSaidas(itens, doMes) {
     const sw = document.createElement("span"); sw.className = "sw"; sw.style.background = corCategoria(cat);
     const nome = document.createElement("strong"); nome.textContent = rotuloCategoria(cat);
     const bt = document.createElement("span"); bt.className = "bt";
-    bt.textContent = totais.saidas > 0 ? `${brl(soma)} · ${pct(soma / totais.saidas)}` : brl(soma);
+    const real = doBloco.filter((i) => !i.reserva).reduce((s, i) => s + realDe(i), 0);
+    bt.textContent = `${brl(real)} de ${brl(soma)}`;
+    bt.dataset.tip = "Gasto real de previsto nesta categoria";
     h.append(sw, nome, bt);
     const ul = document.createElement("ul"); ul.dataset.cat = cat;
     emitirItens("saidas", doBloco, ul);
@@ -535,12 +564,12 @@ function atualizarGrafico() {
   const por = new Map();
   itensAtuais.saidas.filter((i) => !i.removida && !i.reserva).forEach((i) => {
     const c = i.categoria || "";
-    por.set(c, (por.get(c) || 0) + i.valor);
+    por.set(c, (por.get(c) || 0) + realDe(i));
   });
   const total = [...por.values()].reduce((a, b) => a + b, 0);
   const alvo = $("pizza"), leg = $("legenda");
   alvo.innerHTML = ""; leg.innerHTML = "";
-  if (!(total > 0)) { alvo.innerHTML = '<p class="vazio">Sem gastos neste mês.</p>'; return; }
+  if (!(total > 0)) { alvo.innerHTML = '<p class="vazio">Nada gasto ainda neste mês.</p>'; return; }
 
   const fatias = [...por.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
   const NS = "http://www.w3.org/2000/svg";
@@ -696,9 +725,87 @@ function linha(tipo, it, dentroDeGrupo = false) {
     dot.className = "dot";
     li.append(dot);
   }
+  if (tipo === "saidas" && !dentroDeGrupo && (it.fixa || it.parcelas)) {
+    const lp = document.createElement("label"); lp.className = "chk";
+    lp.dataset.tip = "Marque quando já pagou: só então entra no gasto real";
+    const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!it.pago;
+    cb.onchange = () => updateDoc(ref(tipo, it.id), { pago: cb.checked });
+    lp.append(cb, " pago");
+    li.append(lp);
+  }
   li.append(
     btn("✎", "Editar", () => { editando = it.id; render(tipo); }),
     btn("✕", "Remover", () => remover(tipo, it)));
+  if (tipo === "saidas" && !dentroDeGrupo && !it.fixa && !it.parcelas) detalheGastos(li, it);
+  return li;
+}
+
+/* ---------- gastos lançados dentro de um item ---------- */
+
+async function salvarGastos(it, fn) {
+  const atual = itensAtuais.saidas.find((x) => x.id === it.id) || it;
+  await updateDoc(ref("saidas", it.id), { gastos: fn(atual.gastos || []) });
+}
+
+function detalheGastos(li, it) {
+  const gastos = it.gastos || [], real = somaGastos(it), estourou = real > it.valor;
+  const id = `gastos:${it.id}`, aberto = abertos.has(id);
+  const det = document.createElement("div"); det.className = "det";
+  const barra = document.createElement("div"); barra.className = "barra" + (estourou ? " estourou" : "");
+  const i = document.createElement("i");
+  i.style.width = `${it.valor > 0 ? Math.min(real / it.valor, 1) * 100 : (real > 0 ? 100 : 0)}%`;
+  barra.append(i);
+  const meta = document.createElement("div"); meta.className = "metal";
+  const txt = document.createElement("span"); txt.className = "meta" + (estourou ? " estourou" : "");
+  txt.textContent = `${gastos.length ? (aberto ? "▾ " : "▸ ") : ""}gasto ${brl(real)} de ${brl(it.valor)} · ` +
+    (estourou ? `a mais ${brl(real - it.valor)}` : `restam ${brl(it.valor - real)}`);
+  if (gastos.length) {
+    txt.classList.add("abre"); txt.dataset.tip = "Clique para ver cada gasto";
+    txt.onclick = () => { aberto ? abertos.delete(id) : abertos.add(id); render("saidas"); };
+  }
+  meta.append(txt, btn("+ gasto", "Lançar um gasto neste item", () => { lancando = it.id; render("saidas"); }));
+  det.append(barra, meta);
+  li.append(det);
+  if (lancando === it.id) li.append(formGasto(it));
+  if (aberto && gastos.length) {
+    const sub = document.createElement("ul"); sub.className = "subs";
+    gastos.forEach((g) => sub.append(linhaGasto(it, g)));
+    li.append(sub);
+  }
+}
+
+function formGasto(it) {
+  const d = document.createElement("div"); d.className = "gform";
+  const desc = document.createElement("input"); desc.type = "text"; desc.placeholder = "O que foi? (opcional)";
+  const val = document.createElement("input"); val.type = "number"; val.step = "0.01"; val.min = "0"; val.placeholder = "Valor";
+  const add = async () => {
+    const v = parseFloat(val.value);
+    if (!(v > 0)) { val.focus(); return; }
+    lancando = null;
+    abertos.add(`gastos:${it.id}`);
+    await salvarGastos(it, (gs) => [...gs, { id: novoId(), nome: desc.value.trim(), valor: v, data: Date.now() }]);
+  };
+  [desc, val].forEach((x) => x.addEventListener("keydown", (e) => { if (e.key === "Enter") add(); }));
+  const ok = btn("Lançar", "Lançar o gasto", add); ok.className = "primary";
+  d.append(desc, val, ok, btn("Cancelar", "Cancelar", () => { lancando = null; render("saidas"); }));
+  setTimeout(() => val.focus());
+  return d;
+}
+
+function linhaGasto(it, g) {
+  const li = document.createElement("li"); li.className = "sub-li";
+  const n = document.createElement("span"); n.className = "n";
+  n.textContent = new Date(g.data).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) + (g.nome ? ` · ${g.nome}` : "");
+  const v = document.createElement("span"); v.className = "v"; v.textContent = brl(g.valor);
+  li.append(n, v,
+    btn("✎", "Editar o valor", () => {
+      const s = prompt("Novo valor do gasto:", String(g.valor).replace(".", ","));
+      if (s === null) return;
+      const nv = parseValor(s);
+      if (!(nv > 0)) { alert("Valor inválido"); return; }
+      salvarGastos(it, (gs) => gs.map((x) => (x.id === g.id ? { ...x, valor: nv } : x)));
+    }),
+    btn("✕", "Remover este gasto", () => salvarGastos(it, (gs) => gs.filter((x) => x.id !== g.id))));
   return li;
 }
 
@@ -798,6 +905,7 @@ async function remover(tipo, it) {
       await b.commit();
     }
   } else {
+    if (it.gastos?.length && !confirm(`Remover "${it.nome}" e os ${it.gastos.length} gastos lançados nele?`)) return;
     await deleteDoc(ref(tipo, it.id));
   }
 }
@@ -808,6 +916,11 @@ function atualizarResumo() {
   $("tSaidas").textContent = $("subSaidas").textContent = valorDe("entradas", totais.saidas);
   $("tSobra").textContent = valorDe("entradas", sobra);
   $("tSobra").className = sobra >= 0 ? "pos" : "neg";
+  const sobraReal = totais.entradas - totais.real;
+  $("tReal").textContent = valorDe("entradas", totais.real);
+  $("tSobraReal").textContent = valorDe("entradas", sobraReal);
+  $("tSobraReal").className = sobraReal >= 0 ? "pos" : "neg";
+  $("tFalta").textContent = valorDe("entradas", totais.falta);
 }
 
 /* ---------- formulários ---------- */
