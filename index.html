@@ -180,6 +180,7 @@
           <button type="button" id="reservaBtn" class="dot tgl" aria-label="Pago com a reserva" data-tip="Pago com a reserva: não conta em “Vou gastar” nem na “Sobra”">🏦</button>
           <select name="categoria" title="Categoria"></select>
           <label class="chk"><input type="checkbox" name="fixa"> Fixa</label>
+          <label class="chk" data-tip="Marque se quiser lançar gastos dentro deste item (ex.: R$ 1.300 de mercado e ir descontando). Sem marcar, o valor conta inteiro como gasto."><input type="checkbox" name="controle"> Controlar gastos</label>
           <button class="primary">+ Saída</button>
         </div>
         <span id="dica" class="dica"></span>
@@ -250,9 +251,10 @@ const somaGastos = (i) => (i.gastos || []).reduce((s, g) => s + g.valor, 0);
 const MES_NOVO = "2026-12";
 const mesNovo = () => $("mes").value >= MES_NOVO;
 const novo = (i) => i.mes >= MES_NOVO;
-// fixa pode ser trocada para "controlar por gastos" (porGastos); parcela segue por "pago"; avulsa sempre tem gastos
-const porGastos = (i) => !!i.porGastos || (!i.fixa && !i.parcelas);
-const realDe = (i) => (!novo(i) ? i.valor : porGastos(i) ? somaGastos(i) : (i.pago ? i.valor : 0));
+// "porGastos" é opção do item (começa desligada): você lança gastos dentro dele e eles descontam do valor previsto.
+// Sem ela: fixa/parcela conta quando marcada "pago"; as demais contam o valor inteiro. Itens antigos que já tinham gastos continuam com a opção.
+const porGastos = (i) => i.porGastos ?? (!i.fixa && !i.parcelas && !!i.gastos?.length);
+const realDe = (i) => (!novo(i) ? i.valor : porGastos(i) ? somaGastos(i) : (i.fixa || i.parcelas) ? (i.pago ? i.valor : 0) : i.valor);
 const parseValor = (s) => parseFloat(s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : s);
 const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 let lancando = null; // id do item que está com o formulário de gasto aberto
@@ -431,13 +433,39 @@ function preencherSeletor(sel, atual, comNova) {
   const add = (v, t) => { const o = document.createElement("option"); o.value = v; o.textContent = t; sel.append(o); };
   add("", "Sem categoria");
   nomes.forEach((n) => add(n, n));
-  if (comNova) add("__nova__", "＋ Nova categoria…");
+  if (comNova) { add("__nova__", "＋ Nova categoria…"); add("__remover__", "－ Remover categoria…"); }
   sel.value = atual || "";
   sel.dataset.prev = sel.value;
 }
 
+// remove a categoria da lista e deixa "sem categoria" os itens dela, de todos os meses
+async function removerCategoria() {
+  if (!categorias.length) { alert("Não há categorias para remover."); return; }
+  const cat = await perguntar("Qual categoria remover?", [
+    ...categorias.map((c) => ({ rotulo: c, valor: c })),
+    { rotulo: "Cancelar", valor: "" },
+  ]);
+  if (!cat) return;
+  const ok = await perguntar(`Remover a categoria "${cat}"? Os itens dela (de todos os meses) ficam sem categoria.`, [
+    { rotulo: "Remover", valor: "sim", primario: true },
+    { rotulo: "Cancelar", valor: "" },
+  ]);
+  if (ok !== "sim") return;
+  try {
+    const snap = await getDocs(query(col("saidas"), where("categoria", "==", cat)));
+    for (let i = 0; i < snap.docs.length; i += 400) {
+      const b = writeBatch(db);
+      snap.docs.slice(i, i + 400).forEach((d) => b.update(d.ref, { categoria: "" }));
+      await b.commit();
+    }
+    categorias = categorias.filter((c) => c !== cat);
+    await salvarCategorias();
+  } catch (e) { alert("Erro ao remover a categoria: " + e.message); }
+}
+
 function ligarNovaCategoria(sel) {
   sel.onchange = () => {
+    if (sel.value === "__remover__") { sel.value = sel.dataset.prev || ""; removerCategoria(); return; }
     if (sel.value !== "__nova__") { sel.dataset.prev = sel.value; return; }
     const n = (prompt("Nome da nova categoria:") || "").trim();
     if (!n) { sel.value = sel.dataset.prev || ""; return; }
@@ -737,7 +765,7 @@ function linha(tipo, it, dentroDeGrupo = false) {
     dot.className = "dot";
     li.append(dot);
   }
-  if (tipo === "saidas" && !dentroDeGrupo && novo(it) && !porGastos(it)) {
+  if (tipo === "saidas" && !dentroDeGrupo && novo(it) && (it.fixa || it.parcelas) && !porGastos(it)) {
     const lp = document.createElement("label"); lp.className = "chk";
     lp.dataset.tip = "Marque quando já pagou: só então entra no gasto real";
     const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!it.pago;
@@ -870,12 +898,13 @@ function linhaEdicao(tipo, it) {
   });
   salvar.className = "primary";
   li.append(nome, valor, sel, lbl, lblRes);
-  // conta fixa (meses novos): troca "pago" por lançar gastos que descontam do valor, e vice-versa
-  if (tipo === "saidas" && it.fixa && !it.parcelas && novo(it)) {
-    const ctrl = btn(it.porGastos ? "✓ Voltar a marcar pago" : "🧾 Controlar por gastos",
-      it.porGastos ? "Volta a usar a caixa “pago” nesta conta e nos meses seguintes"
-        : "Em vez de “pago”, você lança quanto gastou (ex.: R$ 17,90) e vai descontando deste valor, neste mês e nos seguintes",
-      async () => { editando = null; render(tipo); await atualizarCampo(tipo, it, { porGastos: !it.porGastos }); });
+  // meses novos: liga/desliga o controle por gastos (lançar quanto gastou e ir descontando do valor)
+  if (tipo === "saidas" && !it.parcelas && novo(it)) {
+    const ligado = porGastos(it);
+    const ctrl = btn(ligado ? "✓ Parar de controlar gastos" : "🧾 Controlar por gastos",
+      ligado ? "Deixa de lançar gastos: a conta fixa volta a usar “pago”, as outras contam o valor inteiro (os gastos lançados ficam guardados)"
+        : "Você lança quanto gastou (ex.: R$ 17,90) e vai descontando deste valor" + (it.fixa ? ", neste mês e nos seguintes" : ""),
+      async () => { editando = null; render(tipo); await atualizarCampo(tipo, it, { porGastos: !ligado }); });
     li.append(ctrl);
   }
   li.append(salvar, btn("Cancelar", "Cancelar", () => { editando = null; render(tipo); }));
@@ -998,13 +1027,14 @@ document.querySelectorAll("form[data-tipo]").forEach((f) => {
         const c = i === parcelas - 1 ? centavos - base * (parcelas - 1) : base;
         b.set(ref(tipo, `${serie}_${m}`), {
           nome, valor: c / 100, total: valor, mes: m, fixa: false, serie, parcela: i + 1, parcelas,
-          criadoEm: serverTimestamp(), ordem: Date.now(), cor, reserva, categoria,
+          criadoEm: serverTimestamp(), ordem: Date.now(), cor, reserva, categoria, porGastos: false,
         });
       }
       await b.commit();
     } else {
       const r = doc(col(tipo));
       const dados = { nome, valor, mes, fixa: f.fixa.checked, criadoEm: serverTimestamp(), ordem: Date.now(), cor, reserva, categoria };
+      if (tipo === "saidas") dados.porGastos = !!f.elements.controle?.checked;
       if (dados.fixa) dados.serie = r.id;
       await setDoc(r, dados);
     }
