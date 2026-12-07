@@ -254,7 +254,9 @@ const novo = (i) => i.mes >= MES_NOVO;
 // "porGastos" é opção do item (começa desligada): você lança gastos dentro dele e eles descontam do valor previsto.
 // Sem ela: fixa/parcela conta quando marcada "pago"; as demais contam o valor inteiro. Itens antigos que já tinham gastos continuam com a opção.
 const porGastos = (i) => i.porGastos ?? (!i.fixa && !i.parcelas && !!i.gastos?.length);
-const realDe = (i) => (!novo(i) ? i.valor : porGastos(i) ? somaGastos(i) : (i.fixa || i.parcelas) ? (i.pago ? i.valor : 0) : i.valor);
+// "pago": fixa/parcela começa não paga; saída avulsa já nasce paga (era assim antes), mas dá para desmarcar
+const estaPago = (i) => i.pago ?? (!i.fixa && !i.parcelas);
+const realDe = (i) => (!novo(i) ? i.valor : porGastos(i) ? somaGastos(i) : (estaPago(i) ? i.valor : 0));
 const parseValor = (s) => parseFloat(s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : s);
 const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 let lancando = null; // id do item que está com o formulário de gasto aberto
@@ -765,10 +767,10 @@ function linha(tipo, it, dentroDeGrupo = false) {
     dot.className = "dot";
     li.append(dot);
   }
-  if (tipo === "saidas" && !dentroDeGrupo && novo(it) && (it.fixa || it.parcelas) && !porGastos(it)) {
+  if (tipo === "saidas" && !dentroDeGrupo && novo(it) && !porGastos(it)) {
     const lp = document.createElement("label"); lp.className = "chk";
     lp.dataset.tip = "Marque quando já pagou: só então entra no gasto real";
-    const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!it.pago;
+    const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = estaPago(it);
     cb.onchange = () => updateDoc(ref(tipo, it.id), { pago: cb.checked });
     lp.append(cb, " pago");
     li.append(lp);
